@@ -4,24 +4,24 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 
 const DESKTOP_LINKS = [
-  { href: "#home", icon: "fas fa-home", label: "Home" },
-  { href: "#about", icon: "fas fa-user", label: "About" },
-  { href: "#skills", icon: "fas fa-code", label: "Skills" },
-  { href: "#experience", icon: "fas fa-briefcase", label: "Experience" },
-  { href: "#projects", icon: "fas fa-laptop-code", label: "Projects" },
+  { href: "/#home", icon: "fas fa-home", label: "Home" },
+  { href: "/#about", icon: "fas fa-user", label: "About" },
+  { href: "/#skills", icon: "fas fa-code", label: "Skills" },
+  { href: "/#experience", icon: "fas fa-briefcase", label: "Experience" },
+  { href: "/#projects", icon: "fas fa-laptop-code", label: "Projects" },
   { href: "/payment", icon: "fas fa-credit-card", label: "Payment" },
 ];
 
 const MOBILE_LINKS = [
-  { href: "#home", icon: "fas fa-home", label: "Home" },
-  { href: "#about", icon: "fas fa-user", label: "About" },
-  { href: "#skills", icon: "fas fa-code", label: "Skills" },
-  { href: "#experience", icon: "fas fa-briefcase", label: "Experience" },
-  { href: "#leadership", icon: "fas fa-star", label: "Leadership" },
-  { href: "#cp", icon: "fas fa-trophy", label: "CP" },
-  { href: "#projects", icon: "fas fa-laptop-code", label: "Projects" },
+  { href: "/#home", icon: "fas fa-home", label: "Home" },
+  { href: "/#about", icon: "fas fa-user", label: "About" },
+  { href: "/#skills", icon: "fas fa-code", label: "Skills" },
+  { href: "/#experience", icon: "fas fa-briefcase", label: "Experience" },
+  { href: "/#leadership", icon: "fas fa-star", label: "Leadership" },
+  { href: "/#cp", icon: "fas fa-trophy", label: "CP" },
+  { href: "/#projects", icon: "fas fa-laptop-code", label: "Projects" },
   { href: "/payment", icon: "fas fa-credit-card", label: "Payment" },
-  { href: "#contact", icon: "fas fa-envelope", label: "Contact" },
+  { href: "/#contact", icon: "fas fa-envelope", label: "Contact" },
 ];
 
 function subscribeTheme(cb: () => void) {
@@ -83,14 +83,14 @@ export function Navbar() {
         {/* Desktop Nav */}
         <div className="hidden md:flex items-center gap-6">
           {DESKTOP_LINKS.map((l) => (
-            <a key={l.label} href={l.href} className={navLink}>
+            <Link key={l.label} href={l.href} className={navLink}>
               <span className="relative z-10 flex items-center gap-2">
                 <i className={`${l.icon} text-xs text-gray-500 group-hover:text-primary transition-colors duration-300`}></i>
                 {l.label}
               </span>
               <span className="absolute bottom-0 left-0 w-full h-0.5 bg-primary scale-x-0 group-hover:scale-x-100 transition-transform origin-left duration-300"></span>
               <span className="absolute inset-0 bg-white/5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300"></span>
-            </a>
+            </Link>
           ))}
 
           {/* Theme Toggle — switch style (from the original site) */}
@@ -111,11 +111,11 @@ export function Navbar() {
             </span>
           </button>
 
-          <a href="#contact"
+          <Link href="/#contact"
             className="px-5 py-2 rounded-full border border-primary text-primary hover:bg-primary hover:text-black transition-all duration-300 text-sm font-bold shadow-[0_0_10px_rgba(0,242,255,0.2)] hover:shadow-[0_0_20px_rgba(0,242,255,0.6)] flex items-center gap-2 group">
             <span>Let&apos;s Talk</span>
             <i className="fas fa-arrow-right -rotate-45 group-hover:rotate-0 transition-transform duration-300"></i>
-          </a>
+          </Link>
         </div>
 
         {/* Mobile Menu Button */}
@@ -141,19 +141,19 @@ export function Navbar() {
 
         <div className="grid grid-cols-2 gap-2 w-full max-w-xs mb-4">
           {MOBILE_LINKS.map((l) => (
-            <a key={l.label} href={l.href} onClick={() => setOpen(false)}
+            <Link key={l.label} href={l.href} onClick={() => setOpen(false)}
               className="mobile-link flex items-center gap-2 px-4 py-2.5 rounded-xl text-gray-300 hover:text-primary hover:bg-white/5 transition-all text-sm font-medium border border-transparent hover:border-primary/20">
               <i className={`${l.icon} text-primary w-4 text-center text-xs`}></i> {l.label}
-            </a>
+            </Link>
           ))}
         </div>
 
         <div className="w-12 h-0.5 bg-primary/40 rounded-full mb-4"></div>
 
-        <a href="#contact" onClick={() => setOpen(false)}
+        <Link href="/#contact" onClick={() => setOpen(false)}
           className="mobile-link w-full max-w-xs px-8 py-3 rounded-full bg-primary text-black font-bold shadow-neon text-center hover:scale-105 active:scale-95 transition-transform text-sm">
           Let&apos;s Talk
-        </a>
+        </Link>
       </div>
     </nav>
   );

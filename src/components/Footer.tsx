@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import Link from "next/link";
 
 function subscribe(cb: () => void) {
   const interval = setInterval(cb, 60000);
@@ -38,6 +39,19 @@ export function Footer() {
           &copy; {year} <span className="text-primary font-bold">MD. MASUDUL HASAN</span>. All rights
           reserved.
         </p>
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-gray-400">
+          <Link href="/" className="hover:text-primary transition-colors">
+            Home
+          </Link>
+          <span aria-hidden="true" className="opacity-40">&middot;</span>
+          <Link href="/payment" className="hover:text-primary transition-colors">
+            Payment
+          </Link>
+          <span aria-hidden="true" className="opacity-40">&middot;</span>
+          <Link href="/privacy" className="hover:text-primary transition-colors">
+            Privacy Policy
+          </Link>
+        </div>
       </div>
     </footer>
   );

@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — IVAC SlotFast | MD. MASUDUL HASAN</title>
+  <meta
+    name="description"
+    content="Official Privacy Policy for IVAC SlotFast (browser extension helper for appointment.ivacbd.com) developed by MD. MASUDUL HASAN. Local-first profile and PDF storage, Firebase license checks, and permission disclosures."
+  />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://www.masudulhasan.me/ivac-slotfast-privacy.html" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <meta property="og:title" content="Privacy Policy — IVAC SlotFast | MD. MASUDUL HASAN" />
+  <meta
+    property="og:description"
+    content="Local-first data storage, Firebase account & license verification, browser permissions justification, and data deletion controls for IVAC SlotFast."
+  />
+  <meta property="og:url" content="https://www.masudulhasan.me/ivac-slotfast-privacy.html" />
+  <meta property="og:type" content="article" />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --subtle: #f8fafc;
+      --table-head: #f1f5f9;
+      --text: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #475569;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --accent: #0369a1;
+      --accent-soft: #f0f9ff;
+      --accent-border: #bae6fd;
+      --code-bg: #f1f5f9;
+      --code-border: #cbd5e1;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 28px 16px 64px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page-shell {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-decoration: none;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .back-link:hover {
+      color: var(--accent);
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+    }
+
+    .pill-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    .meta-pill {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .header {
+      padding: 32px 36px 28px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .kicker {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .header h1 {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      margin-bottom: 12px;
+      line-height: 1.25;
+    }
+
+    .overview {
+      font-size: 15px;
+      color: var(--text-secondary);
+      max-width: 74ch;
+    }
+
+    .commitments {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 22px;
+    }
+
+    .subtle-box {
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+
+    .subtle-box-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      margin-top: 4px;
+    }
+
+    .subtle-box-desc {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 4px;
+      line-height: 1.5;
+    }
+
+    .toc-bar {
+      padding: 16px 36px;
+      border-bottom: 1px solid var(--border);
+      background: var(--subtle);
+    }
+
+    .toc-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .toc-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      text-decoration: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .toc-chip:hover {
+      color: var(--accent);
+      border-color: var(--accent-border);
+    }
+
+    .toc-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .content {
+      padding: 28px 36px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    section {
+      padding-top: 26px;
+      border-top: 1px solid var(--border);
+      scroll-margin-top: 20px;
+    }
+
+    section:first-child {
+      padding-top: 0;
+      border-top: none;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .section-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      padding: 2px 8px;
+      border-radius: 5px;
+    }
+
+    h2 {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    h3 {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    p {
+      font-size: 14.5px;
+      color: var(--text-secondary);
+    }
+
+    p + p {
+      margin-top: 12px;
+    }
+
+    strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    ul {
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    li {
+      font-size: 14.5px;
+      color: var(--text-secondary);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      padding: 2px 6px;
+      background: var(--code-bg);
+      border: 1px solid var(--code-border);
+      border-radius: 4px;
+      color: var(--text);
+    }
+
+    a {
+      color: var(--accent);
+      font-weight: 500;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    a:hover {
+      opacity: 0.85;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .identity-list {
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .identity-row {
+      display: grid;
+      grid-template-columns: 230px minmax(0, 1fr);
+      gap: 12px;
+      padding: 11px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .identity-row:first-child {
+      border-top: none;
+    }
+
+    .identity-row dt {
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      padding-top: 2px;
+    }
+
+    .identity-row dd {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .note-muted {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 14px;
+      line-height: 1.6;
+    }
+
+    .callout {
+      margin-top: 16px;
+      padding: 14px 16px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-radius: 8px;
+    }
+
+    .callout-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .table-wrap {
+      margin-top: 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      min-width: 580px;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13.5px;
+    }
+
+    thead tr {
+      background: var(--table-head);
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      padding: 11px 14px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    tbody tr + tr {
+      border-top: 1px solid var(--border);
+    }
+
+    td {
+      padding: 11px 14px;
+      vertical-align: top;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    td.cell-strong {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .nowrap {
+      white-space: nowrap;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .contact-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+      font-style: normal;
+    }
+
+    .bn-meta {
+      margin-left: auto;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .bn-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .footer {
+      padding: 18px 36px;
+      border-top: 1px solid var(--border);
+      background: var(--subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .footer-links {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    @media (max-width: 720px) {
+      body {
+        padding: 16px 12px 44px;
+      }
+
+      .header,
+      .toc-bar,
+      .content,
+      .footer {
+        padding-left: 20px;
+        padding-right: 20px;
+      }
+
+      .header h1 {
+        font-size: 22px;
+      }
+
+      .commitments,
+      .grid-2,
+      .contact-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .identity-row {
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }
+
+      .bn-meta {
+        margin-left: 0;
+        width: 100%;
+      }
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+
+      .topbar,
+      .toc-bar {
+        display: none;
+      }
+
+      .card {
+        border: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-shell">
+    <div class="topbar">
+      <a class="back-link" href="/">&larr; Back to masudulhasan.me</a>
+      <div class="pill-group">
+        <span class="badge">Browser Extension Policy</span>
+        <span class="meta-pill">Last Updated: December 2026</span>
+      </div>
+    </div>
+
+    <main class="card">
+      <header class="header">
+        <p class="kicker">Official Privacy Disclosure</p>
+        <h1>Privacy Policy — IVAC SlotFast</h1>
+        <p class="overview">
+          This Privacy Policy explains how <strong>IVAC SlotFast</strong>, a local-first browser
+          extension helper for <code>appointment.ivacbd.com</code> developed by
+          <strong>MD. MASUDUL HASAN</strong>, handles user data, local browser storage, account
+          authentication, license verification, and browser permissions.
+        </p>
+
+        <div class="commitments">
+          <div class="subtle-box">
+            <p class="kicker">Applicant Profiles &amp; PDFs</p>
+            <p class="subtle-box-title">100% Local on Your Device</p>
+            <p class="subtle-box-desc">
+              Stored in browser storage and IndexedDB. Never uploaded to external servers.
+            </p>
+          </div>
+          <div class="subtle-box">
+            <p class="kicker">Auth &amp; License Checks</p>
+            <p class="subtle-box-title">Firebase / Google Services Only</p>
+            <p class="subtle-box-desc">
+              Strictly limited to account login, active device status, and plan validation.
+            </p>
+          </div>
+          <div class="subtle-box">
+            <p class="kicker">Data Monetization</p>
+            <p class="subtle-box-title">Never Sold or Shared for Ads</p>
+            <p class="subtle-box-desc">
+              Zero ad trackers, zero data brokers, and full user deletion control at any time.
+            </p>
+          </div>
+        </div>
+      </header>
+
+      <nav class="toc-bar" aria-label="Privacy policy sections">
+        <p class="kicker">On this page</p>
+        <div class="toc-links">
+          <a class="toc-chip" href="#identity"><span class="toc-num">01</span> Project &amp; Developer Identity</a>
+          <a class="toc-chip" href="#local-storage"><span class="toc-num">02</span> Local-First Data &amp; Storage</a>
+          <a class="toc-chip" href="#account-license"><span class="toc-num">03</span> Account, Auth &amp; Licensing</a>
+          <a class="toc-chip" href="#permissions"><span class="toc-num">04</span> Permissions &amp; Site Access</a>
+          <a class="toc-chip" href="#security"><span class="toc-num">05</span> Security &amp; Third Parties</a>
+          <a class="toc-chip" href="#rights-deletion"><span class="toc-num">06</span> Rights, Retention &amp; Deletion</a>
+          <a class="toc-chip" href="#contact"><span class="toc-num">07</span> Contact &amp; Policy Updates</a>
+          <a class="toc-chip" href="#bangla-summary"><span class="toc-num">BN</span> Bangla Summary (বাংলা)</a>
+        </div>
+      </nav>
+
+      <article class="content">
+        <!-- 1. Project & Developer Identity -->
+        <section id="identity">
+          <div class="section-head">
+            <span class="section-num">01</span>
+            <h2>Project &amp; Developer Identity</h2>
+          </div>
+
+          <dl class="identity-list">
+            <div class="identity-row">
+              <dt>Extension / Project Name</dt>
+              <dd>IVAC SlotFast (Browser Extension Helper for appointment.ivacbd.com)</dd>
+            </div>
+            <div class="identity-row">
+              <dt>Developer / Publisher</dt>
+              <dd>MD. MASUDUL HASAN</dd>
+            </div>
+            <div class="identity-row">
+              <dt>Developer Website</dt>
+              <dd class="mono"><a href="/">https://masudulhasan.me/</a></dd>
+            </div>
+            <div class="identity-row">
+              <dt>Support &amp; Privacy Email</dt>
+              <dd class="mono"><a href="mailto:info@masudulhasan.me">info@masudulhasan.me</a></dd>
+            </div>
+            <div class="identity-row">
+              <dt>Target Website</dt>
+              <dd class="mono">appointment.ivacbd.com</dd>
+            </div>
+            <div class="identity-row">
+              <dt>Last Updated</dt>
+              <dd>December 2026</dd>
+            </div>
+          </dl>
+
+          <p class="note-muted">
+            Independent Utility Notice: IVAC SlotFast is an independent productivity extension
+            created by MD. MASUDUL HASAN to assist users on <code>appointment.ivacbd.com</code>.
+            It is not affiliated with, endorsed by, or operated by IVAC Bangladesh or any
+            government authority.
+          </p>
+        </section>
+
+        <!-- 2. Local-First Data & Storage -->
+        <section id="local-storage">
+          <div class="section-head">
+            <span class="section-num">02</span>
+            <h2>Local-First Data &amp; Storage</h2>
+          </div>
+
+          <p>
+            IVAC SlotFast is engineered with a <strong>local-first architecture</strong>. All
+            sensitive applicant records and supporting PDF files remain strictly on your own device
+            using standard browser extension storage and <code>IndexedDB</code>:
+          </p>
+
+          <ul>
+            <li>Applicant profiles (personal details entered by the user for appointment assistance)</li>
+            <li>Mobile numbers associated with applicant profiles</li>
+            <li>Portal credentials and workflow preferences configured by the user</li>
+            <li>Priority dates and appointment scheduling notes</li>
+            <li>Up to 4 user-selected PDF files per applicant profile stored locally in IndexedDB</li>
+            <li>Extension UI preferences and local session state</li>
+          </ul>
+
+          <div class="callout">
+            <p class="callout-title">No Server Upload of Applicant Profiles or PDFs</p>
+            <p>
+              Applicant profiles, mobile numbers, credentials/preferences, priority dates, notes,
+              and local PDF files (up to 4 PDFs per profile) are <strong>not uploaded</strong> to
+              external servers by IVAC SlotFast. PDFs are read locally only when you explicitly
+              attach them to the official <code>appointment.ivacbd.com</code> form.
+            </p>
+          </div>
+
+          <p style="margin-top: 14px;">
+            <strong>Local Backup &amp; Dashboard Control:</strong> You can export and import
+            profile JSON backups locally on your own computer at any time, and you can delete
+            individual profiles or stored local PDFs directly from the extension dashboard whenever
+            you choose.
+          </p>
+        </section>
+
+        <!-- 3. Account, Authentication & License Verification -->
+        <section id="account-license">
+          <div class="section-head">
+            <span class="section-num">03</span>
+            <h2>Account, Authentication &amp; License Verification</h2>
+          </div>
+
+          <p>
+            To support account access, active device status verification, and plan/license checks,
+            IVAC SlotFast uses
+            <strong>Firebase / Google authentication and database services</strong> exclusively for
+            account and license management.
+          </p>
+
+          <ul>
+            <li>
+              <strong>Purpose Limitation:</strong> Account identity, active device status, and
+              license/plan records are used strictly to authenticate authorized users, verify
+              subscription entitlements, and prevent unauthorized concurrent device misuse.
+            </li>
+            <li>
+              <strong>Strict Non-Sale &amp; Non-Advertising:</strong> We never sell, rent, or trade
+              user data, and we never share applicant profiles, personal details, or PDF documents
+              with third-party advertisers, ad networks, or data brokers.
+            </li>
+          </ul>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Data Category</th>
+                  <th>What Is Included</th>
+                  <th>Storage Location</th>
+                  <th>External Transmission</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="cell-strong">Applicant Profiles &amp; Preferences</td>
+                  <td>
+                    Applicant profiles, mobile numbers, credentials/preferences, priority dates,
+                    and notes
+                  </td>
+                  <td>Local device only (Browser Extension Storage)</td>
+                  <td>No — never uploaded by IVAC SlotFast</td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">Applicant PDF Documents</td>
+                  <td>Up to 4 user-selected PDF files per profile</td>
+                  <td>Local device only (Browser IndexedDB)</td>
+                  <td>
+                    No — attached directly from local browser storage only when triggered by the
+                    user on appointment.ivacbd.com
+                  </td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">JSON Profile Backups</td>
+                  <td>User-exported or user-imported JSON profile backup files</td>
+                  <td>User's local file system</td>
+                  <td>No — local file export/import only</td>
+                </tr>
+                <tr>
+                  <td class="cell-strong">Account &amp; License Metadata</td>
+                  <td>
+                    Authenticated Google/Firebase account identifier, active device status, and
+                    plan/license status
+                  </td>
+                  <td>Google / Firebase Authentication &amp; Database</td>
+                  <td>Only to official Google / Firebase endpoints over HTTPS</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 4. Browser Permissions & Target Site Interaction -->
+        <section id="permissions">
+          <div class="section-head">
+            <span class="section-num">04</span>
+            <h2>Browser Permissions &amp; Target Site Interaction</h2>
+          </div>
+
+          <p>
+            IVAC SlotFast requests only the minimum browser permissions required to operate
+            reliably on <code>appointment.ivacbd.com</code> and verify user licensing. Each
+            permission and its exact operational purpose are disclosed below:
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Permission</th>
+                  <th>Scope</th>
+                  <th>Why It Is Requested</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code class="nowrap">storage</code></td>
+                  <td class="cell-strong">Local browser storage &amp; IndexedDB</td>
+                  <td>
+                    Stores applicant profiles, mobile numbers, credentials/preferences, priority
+                    dates, notes, extension settings, and up to 4 PDF files per profile locally on
+                    the user's device.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code class="nowrap">activeTab &amp; scripting</code></td>
+                  <td class="cell-strong">Active appointment.ivacbd.com tab</td>
+                  <td>
+                    Interacts with the currently active appointment.ivacbd.com page to assist with
+                    OTP splitting, form/step navigation, and attaching user-selected local PDF
+                    files when initiated by the user.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code class="nowrap">identity</code></td>
+                  <td class="cell-strong">Google / Firebase sign-in</td>
+                  <td>
+                    Authenticates the user's account and verifies active license entitlements and
+                    device status through Google / Firebase authentication services.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code class="nowrap">debugger</code></td>
+                  <td class="cell-strong">Fallback input dispatch on appointment.ivacbd.com</td>
+                  <td>
+                    Used strictly as a fallback input dispatch mechanism when standard synthetic
+                    DOM click or input events are not registered by the appointment.ivacbd.com web
+                    UI. Never used to monitor browsing history or inspect unrelated pages.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code class="nowrap">host_permissions</code></td>
+                  <td class="cell-strong">appointment.ivacbd.com &amp; required Google/Firebase endpoints</td>
+                  <td>
+                    Limits extension access strictly to appointment.ivacbd.com for appointment
+                    workflow assistance and to required Google / Firebase authentication and
+                    database endpoints for account sign-in and plan/license checks.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 5. Security & Third-Party Services -->
+        <section id="security">
+          <div class="section-head">
+            <span class="section-num">05</span>
+            <h2>Security &amp; Third-Party Services</h2>
+          </div>
+
+          <p>
+            <strong>Local Sandbox Protection:</strong> Local profiles, settings, and PDF files are
+            isolated inside your browser's extension storage and <code>IndexedDB</code> container.
+            If you export JSON backups to your computer, please keep those files stored securely.
+          </p>
+          <p>
+            <strong>Encrypted Account Communication:</strong> All authentication, active device
+            checks, and plan/license requests use encrypted HTTPS connections directly to official
+            Google / Firebase endpoints.
+          </p>
+          <p>
+            <strong>No Third-Party Trackers:</strong> IVAC SlotFast does not embed advertising
+            SDKs, behavioral trackers, or third-party marketing scripts.
+          </p>
+        </section>
+
+        <!-- 6. User Rights, Retention & Data Deletion -->
+        <section id="rights-deletion">
+          <div class="section-head">
+            <span class="section-num">06</span>
+            <h2>User Rights, Retention &amp; Data Deletion</h2>
+          </div>
+
+          <p>
+            You remain in full control of your data at all times. Local applicant profiles and PDF
+            files stay on your device only for as long as you choose to keep them, and
+            account/license records are retained only while needed to provide license verification
+            and active device management.
+          </p>
+
+          <div class="grid-2">
+            <div class="subtle-box">
+              <h3>Delete Profiles or PDFs in Dashboard</h3>
+              <p class="subtle-box-desc">
+                Remove individual applicant profiles, notes, priority dates, or attached local PDF
+                files directly from the IVAC SlotFast dashboard at any time.
+              </p>
+            </div>
+            <div class="subtle-box">
+              <h3>Manage Local JSON Backups</h3>
+              <p class="subtle-box-desc">
+                Export or import JSON backups locally whenever needed, and permanently delete any
+                backup JSON files saved on your computer.
+              </p>
+            </div>
+            <div class="subtle-box">
+              <h3>Uninstall the Extension</h3>
+              <p class="subtle-box-desc">
+                Uninstalling IVAC SlotFast from your browser automatically removes all
+                extension-managed browser storage and IndexedDB PDF data stored on that device.
+              </p>
+            </div>
+            <div class="subtle-box">
+              <h3>Request Account or License Deletion</h3>
+              <p class="subtle-box-desc">
+                Email <a href="mailto:info@masudulhasan.me">info@masudulhasan.me</a> from your
+                registered account email to request removal of your Firebase authentication and
+                license/device status records.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. Contact & Policy Updates -->
+        <section id="contact">
+          <div class="section-head">
+            <span class="section-num">07</span>
+            <h2>Contact &amp; Policy Updates</h2>
+          </div>
+
+          <p>
+            If you have questions about this Privacy Policy, browser permissions, or wish to
+            request deletion of your account/license record, please contact the developer directly:
+          </p>
+
+          <address class="subtle-box contact-grid">
+            <div>
+              <p class="kicker">Developer / Publisher</p>
+              <p style="margin-top: 4px;"><strong>MD. MASUDUL HASAN</strong></p>
+            </div>
+            <div>
+              <p class="kicker">Support Email</p>
+              <p class="mono" style="margin-top: 4px; font-size: 13.5px;">
+                <a href="mailto:info@masudulhasan.me">info@masudulhasan.me</a>
+              </p>
+            </div>
+            <div>
+              <p class="kicker">Website</p>
+              <p style="margin-top: 4px; font-size: 13.5px;">
+                <a href="/">masudulhasan.me</a>
+                <span style="color: var(--text-muted); font-size: 12px;">
+                  (<a href="/#contact">Contact Form</a>)
+                </span>
+              </p>
+            </div>
+          </address>
+
+          <p class="note-muted">
+            We may update this Privacy Policy periodically to reflect improvements to IVAC SlotFast
+            or store compliance requirements. Any revisions will be posted on this page with an
+            updated &ldquo;Last Updated&rdquo; date (current: <strong>December 2026</strong>).
+          </p>
+        </section>
+
+        <!-- Bangla Summary -->
+        <section id="bangla-summary" lang="bn">
+          <div class="section-head">
+            <span class="section-num">BN</span>
+            <h2>বাংলা সারসংক্ষেপ (Bangla Summary)</h2>
+            <span class="bn-meta">Informational summary — English sections above govern store review</span>
+          </div>
+
+          <div class="bn-stack">
+            <div class="subtle-box">
+              <h3>প্রজেক্ট ও ডেভেলপার পরিচিতি</h3>
+              <p style="margin-top: 6px; font-size: 14px;">
+                IVAC SlotFast হলো appointment.ivacbd.com-এর জন্য একটি ব্রাউজার এক্সটেনশন হেল্পার,
+                যার ডেভেলপার MD. MASUDUL HASAN (ওয়েবসাইট: masudulhasan.me, ইমেইল:
+                info@masudulhasan.me)। এটি কোনো সরকারি বা IVAC-এর অফিসিয়াল এক্সটেনশন নয়।
+              </p>
+            </div>
+            <div class="subtle-box">
+              <h3>লোকাল-ফার্স্ট ডেটা ও PDF স্টোরেজ</h3>
+              <p style="margin-top: 6px; font-size: 14px;">
+                আবেদনকারীর প্রোফাইল, মোবাইল নম্বর, ক্রেডেনশিয়াল/সেটিংস, প্রায়োরিটি ডেট, নোট এবং
+                প্রতিটি প্রোফাইলের সর্বোচ্চ ৪টি PDF ফাইল সম্পূর্ণ আপনার নিজস্ব ডিভাইসে (ব্রাউজার
+                স্টোরেজ ও IndexedDB) সংরক্ষিত থাকে। এক্সটেনশন এসব প্রোফাইল বা PDF কোনো এক্সটার্নাল
+                সার্ভারে আপলোড করে না। আপনি যেকোনো সময় লোকালি JSON ব্যাকআপ এক্সপোর্ট/ইমপোর্ট করতে
+                এবং ড্যাশবোর্ড থেকে প্রোফাইল বা PDF মুছে ফেলতে পারেন।
+              </p>
+            </div>
+            <div class="subtle-box">
+              <h3>অ্যাকাউন্ট ও লাইসেন্স যাচাই</h3>
+              <p style="margin-top: 6px; font-size: 14px;">
+                শুধুমাত্র ইউজার লগইন, অ্যাক্টিভ ডিভাইস স্ট্যাটাস এবং প্ল্যান/লাইসেন্স যাচাইয়ের জন্য
+                Google / Firebase অথেনটিকেশন ও ডেটাবেস সার্ভিস ব্যবহৃত হয়। আমরা কখনোই ইউজার ডেটা
+                বিক্রি করি না এবং আবেদনকারীর ডকুমেন্ট কোনো বিজ্ঞাপনদাতা বা তৃতীয় পক্ষের সাথে শেয়ার
+                করি না।
+              </p>
+            </div>
+            <div class="subtle-box">
+              <h3>ব্রাউজার পারমিশন ব্যবহারের কারণ</h3>
+              <p style="margin-top: 6px; font-size: 14px;">
+                storage (লোকাল প্রোফাইল, সেটিংস ও IndexedDB PDF সংরক্ষণ), activeTab ও scripting
+                (appointment.ivacbd.com ট্যাবে OTP স্প্লিটিং, ফর্ম/স্টেপ সহায়তা ও ইউজারের নির্বাচিত
+                PDF সংযুক্ত করা), identity (অ্যাকাউন্ট লগইন ও লাইসেন্স/ডিভাইস যাচাই), debugger
+                (ওয়েব UI-তে সাধারণ DOM ক্লিক কাজ না করলে ফলব্যাক ইনপুট ডিসপ্যাচ), এবং
+                host_permissions (শুধুমাত্র appointment.ivacbd.com ও প্রয়োজনীয় Google/Firebase
+                এন্ডপয়েন্ট)।
+              </p>
+            </div>
+            <div class="subtle-box">
+              <h3>ডেটা মুছে ফেলা ও যোগাযোগ</h3>
+              <p style="margin-top: 6px; font-size: 14px;">
+                ড্যাশবোর্ড থেকে প্রোফাইল/PDF ডিলিট করে বা এক্সটেনশন আনইনস্টল করে যেকোনো সময় লোকাল
+                ডেটা মুছে ফেলতে পারেন। অ্যাকাউন্ট বা প্রাইভেসি সংক্রান্ত যেকোনো অনুরোধের জন্য
+                info@masudulhasan.me-এ ইমেইল করুন।
+              </p>
+            </div>
+          </div>
+        </section>
+      </article>
+
+      <footer class="footer">
+        <span>&copy; 2026 IVAC SlotFast &middot; MD. MASUDUL HASAN</span>
+        <span class="footer-links">
+          <a href="/">masudulhasan.me</a>
+          <a href="mailto:info@masudulhasan.me">info@masudulhasan.me</a>
+        </span>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

@@ -153,6 +153,7 @@ export async function getProfileData(): Promise<ProfileData> {
         description: string;
         live_url: string;
         github_url: string;
+        store_links?: { label: string; url: string; icon?: string }[];
         is_placeholder: boolean;
         bullets: string[];
       }[])?.length
@@ -167,6 +168,7 @@ export async function getProfileData(): Promise<ProfileData> {
             description: string;
             live_url: string;
             github_url: string;
+            store_links?: { label: string; url: string; icon?: string }[];
             is_placeholder: boolean;
             bullets: string[];
           }[]).map((p) => ({
@@ -180,6 +182,7 @@ export async function getProfileData(): Promise<ProfileData> {
             description: p.description,
             liveUrl: p.live_url,
             githubUrl: p.github_url,
+            storeLinks: Array.isArray(p.store_links) ? p.store_links : [],
             isPlaceholder: p.is_placeholder ?? false,
             bullets: p.bullets ?? [],
           }))

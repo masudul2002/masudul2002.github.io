@@ -129,6 +129,7 @@ export const CMS_ENTITIES: CmsEntity[] = [
       { name: "description", label: "Description", type: "textarea" },
       { name: "live_url", label: "Live URL", type: "text" },
       { name: "github_url", label: "GitHub URL", type: "text" },
+      { name: "store_links", label: "Store Links (JSON array)", type: "json" },
       { name: "is_placeholder", label: "Placeholder", type: "checkbox" },
       { name: "bullets", label: "Bullets (JSON array)", type: "json" },
       { name: "is_active", label: "Active", type: "checkbox" },

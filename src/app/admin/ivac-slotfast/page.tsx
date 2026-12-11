@@ -37,8 +37,9 @@ export default async function IvacSlotFastAdminPage() {
       provider: providerInfo.provider,
       providerLabel: providerInfo.label,
       users: [],
+      trxQueue: [],
       config: { ...DEFAULT_IVAC_CONFIG },
-      stats: computeIvacStats([]),
+      stats: computeIvacStats([], []),
     };
   }
 

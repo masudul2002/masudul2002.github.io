@@ -3,22 +3,22 @@
 import { useMemo, useState } from "react";
 import {
   computeIvacStats,
+  isLifetimePlan,
   isSubscriptionExpired,
   isSubscriptionExpiringSoon,
-  IVAC_ANNOUNCEMENT_TYPES,
-  IVAC_PLANS,
-  IVAC_SERVICE_STATUSES,
   IVAC_USER_ROLES,
   IVAC_USER_STATUSES,
-  type IvacAnnouncementType,
   type IvacDashboardPayload,
   type IvacGlobalConfig,
-  type IvacPlan,
   type IvacServiceStatus,
+  type IvacTrxRequest,
   type IvacUser,
   type IvacUserRole,
   type IvacUserStatus,
 } from "@/lib/ivac/types";
+import IvacDevicesModal from "@/components/admin/ivac/IvacDevicesModal";
+import IvacTrxQueuePanel from "@/components/admin/ivac/IvacTrxQueuePanel";
+import IvacPlansOffersPanel from "@/components/admin/ivac/IvacPlansOffersPanel";
 
 interface IvacAdminClientProps {
   adminEmail: string;
@@ -29,11 +29,10 @@ interface IvacAdminClientProps {
 type StatusFilter =
   | "all"
   | IvacUserStatus
-  | "pending_trial_inactive"
   | "expiring_soon"
-  | "expired";
+  | "expired_or_past";
 
-type ActiveTab = "users" | "config";
+type SubTab = "users" | "trx" | "plans";
 
 interface FeedbackBanner {
   type: "success" | "error";
@@ -52,8 +51,10 @@ const STATUS_BADGE_MAP: Record<IvacUserStatus, string> = {
   active: "ivac-badge-active",
   pending: "ivac-badge-pending",
   trial: "ivac-badge-trial",
+  expired: "ivac-badge-suspended",
   inactive: "ivac-badge-inactive",
   suspended: "ivac-badge-suspended",
+  rejected: "ivac-badge-suspended",
 };
 
 const SERVICE_STATUS_DOT: Record<IvacServiceStatus, string> = {
@@ -62,13 +63,6 @@ const SERVICE_STATUS_DOT: Record<IvacServiceStatus, string> = {
   maintenance: "bg-sky-500",
   disabled: "bg-red-500",
 };
-
-const QUICK_EXTEND_OPTIONS = [
-  { label: "+7 Days", days: 7 },
-  { label: "+30 Days", days: 30 },
-  { label: "+90 Days", days: 90 },
-  { label: "+1 Year", days: 365 },
-] as const;
 
 function formatDateShort(iso: string | null): string {
   if (!iso) return "—";
@@ -94,16 +88,6 @@ function formatDateTime(iso: string | null): string {
   });
 }
 
-function toDatetimeLocalValue(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
-    d.getHours()
-  )}:${pad(d.getMinutes())}`;
-}
-
 function getDaysRemaining(iso: string | null): number | null {
   if (!iso) return null;
   const ms = Date.parse(iso);
@@ -122,18 +106,30 @@ export default function IvacAdminClient({
 }: IvacAdminClientProps) {
   const [providerLabel, setProviderLabel] = useState(initialData.providerLabel);
   const [users, setUsers] = useState<IvacUser[]>(initialData.users);
+  const [trxQueue, setTrxQueue] = useState<IvacTrxRequest[]>(initialData.trxQueue);
   const [config, setConfig] = useState<IvacGlobalConfig>(initialData.config);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("users");
+  const [subTab, setSubTab] = useState<SubTab>("users");
 
   // Search & filters
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [planFilter, setPlanFilter] = useState<"all" | IvacPlan>("all");
+
+  // Per-user extend controls (plan code + multiplier count)
+  const activePlans = useMemo(
+    () => config.plans.filter((p) => p.isActive),
+    [config.plans]
+  );
+  const defaultPlanCode = useMemo(() => {
+    const thirty = activePlans.find((p) => p.durationDays === 30);
+    return thirty?.code ?? activePlans[0]?.code ?? "30d";
+  }, [activePlans]);
+
+  const [selectedPlanByUser, setSelectedPlanByUser] = useState<Record<string, string>>({});
+  const [multiplierByUser, setMultiplierByUser] = useState<Record<string, number>>({});
 
   // Busy & notification states
   const [refreshing, setRefreshing] = useState(false);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
-  const [savingConfig, setSavingConfig] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackBanner | null>(
     initialError ? { type: "error", text: initialError } : null
   );
@@ -148,70 +144,53 @@ export default function IvacAdminClient({
   const [newPhone, setNewPhone] = useState("");
   const [newRole, setNewRole] = useState<IvacUserRole>("user");
   const [newStatus, setNewStatus] = useState<IvacUserStatus>("active");
-  const [newPlan, setNewPlan] = useState<IvacPlan>("monthly");
-  const [newDurationDays, setNewDurationDays] = useState<string>("30");
+  const [newPlanCode, setNewPlanCode] = useState<string>(defaultPlanCode);
+  const [newMaxDevices, setNewMaxDevices] = useState<string>("1");
   const [newNotes, setNewNotes] = useState("");
 
-  // Edit / subscription modal state
-  const [editingUser, setEditingUser] = useState<IvacUser | null>(null);
-  const [editBusy, setEditBusy] = useState(false);
-  const [editPlan, setEditPlan] = useState<IvacPlan>("monthly");
-  const [editStatus, setEditStatus] = useState<IvacUserStatus>("active");
-  const [editRole, setEditRole] = useState<IvacUserRole>("user");
-  const [editExpiryInput, setEditExpiryInput] = useState("");
-  const [editResetDevice, setEditResetDevice] = useState(false);
-  const [editNotes, setEditNotes] = useState("");
+  // Devices modal state
+  const [devicesUserId, setDevicesUserId] = useState<string | null>(null);
+  const devicesUser = useMemo(
+    () => users.find((u) => u.id === devicesUserId) ?? null,
+    [users, devicesUserId]
+  );
+
+  // Reject user modal state
+  const [rejectUser, setRejectUser] = useState<IvacUser | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectBusy, setRejectBusy] = useState(false);
 
   // Confirm modal state
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
-  // Config form draft
-  const [cfgStatus, setCfgStatus] = useState<IvacServiceStatus>(config.serviceStatus);
-  const [cfgEnabled, setCfgEnabled] = useState<boolean>(config.announcementEnabled);
-  const [cfgTitle, setCfgTitle] = useState<string>(config.announcementTitle);
-  const [cfgMessage, setCfgMessage] = useState<string>(config.announcementMessage);
-  const [cfgType, setCfgType] = useState<IvacAnnouncementType>(config.announcementType);
-  const [cfgLatest, setCfgLatest] = useState<string>(config.latestVersion);
-  const [cfgMin, setCfgMin] = useState<string>(config.minSupportedVersion);
-  const [cfgUrl, setCfgUrl] = useState<string>(config.updateUrl);
-
-  const stats = useMemo(() => computeIvacStats(users), [users]);
+  const stats = useMemo(() => computeIvacStats(users, trxQueue), [users, trxQueue]);
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return users.filter((u) => {
       if (q) {
-        const haystack = `${u.name} ${u.email} ${u.uid} ${u.phone} ${u.deviceName} ${u.deviceId}`.toLowerCase();
+        const deviceHay = u.devices.map((d) => `${d.id} ${d.name} ${d.platform}`).join(" ");
+        const haystack = `${u.name} ${u.email} ${u.uid} ${u.phone} ${u.deviceName} ${u.deviceId} ${deviceHay}`.toLowerCase();
         if (!haystack.includes(q)) return false;
       }
 
-      if (planFilter !== "all" && u.plan !== planFilter) return false;
-
       if (statusFilter === "all") return true;
-      if (statusFilter === "pending_trial_inactive") {
-        return u.status !== "active";
-      }
       if (statusFilter === "expiring_soon") {
         return isSubscriptionExpiringSoon(u.subscriptionExpiresAt, u.plan);
       }
-      if (statusFilter === "expired") {
-        return isSubscriptionExpired(u.subscriptionExpiresAt, u.plan);
+      if (statusFilter === "expired_or_past") {
+        return (
+          u.status === "expired" ||
+          isSubscriptionExpired(u.subscriptionExpiresAt, u.plan)
+        );
       }
       return u.status === statusFilter;
     });
-  }, [users, search, statusFilter, planFilter]);
+  }, [users, search, statusFilter]);
 
-  function syncConfigForm(next: IvacGlobalConfig) {
-    setConfig(next);
-    setCfgStatus(next.serviceStatus);
-    setCfgEnabled(next.announcementEnabled);
-    setCfgTitle(next.announcementTitle);
-    setCfgMessage(next.announcementMessage);
-    setCfgType(next.announcementType);
-    setCfgLatest(next.latestVersion);
-    setCfgMin(next.minSupportedVersion);
-    setCfgUrl(next.updateUrl);
+  function pushFeedback(type: "success" | "error", text: string) {
+    setFeedback({ type, text });
   }
 
   async function refreshAll() {
@@ -224,14 +203,12 @@ export default function IvacAdminClient({
         throw new Error(data.error || "Failed to refresh IVAC SlotFast data.");
       }
       if (data.users) setUsers(data.users);
-      if (data.config) syncConfigForm(data.config);
+      if (data.trxQueue) setTrxQueue(data.trxQueue);
+      if (data.config) setConfig(data.config);
       if (data.providerLabel) setProviderLabel(data.providerLabel);
-      setFeedback({ type: "success", text: "IVAC SlotFast data refreshed." });
+      pushFeedback("success", "IVAC SlotFast dashboard refreshed.");
     } catch (err: unknown) {
-      setFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to refresh data.",
-      });
+      pushFeedback("error", err instanceof Error ? err.message : "Failed to refresh data.");
     } finally {
       setRefreshing(false);
     }
@@ -241,7 +218,7 @@ export default function IvacAdminClient({
     userId: string,
     payload: Record<string, unknown>,
     successMsg: string
-  ) {
+  ): Promise<IvacUser | null> {
     setBusyUserId(userId);
     setFeedback(null);
     try {
@@ -256,32 +233,78 @@ export default function IvacAdminClient({
       }
       const updatedUser = data.user;
       setUsers((prev) => prev.map((u) => (u.id === updatedUser.id ? updatedUser : u)));
-      setFeedback({ type: "success", text: successMsg });
+      pushFeedback("success", successMsg);
       return updatedUser;
     } catch (err: unknown) {
-      setFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to update user.",
-      });
+      pushFeedback("error", err instanceof Error ? err.message : "Failed to update user.");
       return null;
     } finally {
       setBusyUserId(null);
     }
   }
 
-  async function handleQuickActivate(user: IvacUser) {
+  function getSelectedPlan(userId: string) {
+    const code = selectedPlanByUser[userId] ?? defaultPlanCode;
+    return (
+      activePlans.find((p) => p.code === code) ??
+      config.plans.find((p) => p.code === code) ??
+      activePlans[0] ??
+      config.plans[0]
+    );
+  }
+
+  function getMultiplier(userId: string): number {
+    const val = multiplierByUser[userId];
+    return typeof val === "number" && Number.isFinite(val) && val >= 1 ? val : 1;
+  }
+
+  async function handleExtendUser(user: IvacUser) {
+    const plan = getSelectedPlan(user.id);
+    const count = getMultiplier(user.id);
+    if (!plan) return;
+
+    if (plan.durationDays === 0 || isLifetimePlan(plan.code)) {
+      await patchUser(
+        user.id,
+        { status: "active", plan: "lifetime", subscriptionExpiresAt: null },
+        `Activated Lifetime access for ${user.name || user.email}.`
+      );
+      return;
+    }
+
+    const totalDays = plan.durationDays * count;
     await patchUser(
       user.id,
-      { status: "active" },
-      `Activated access for ${user.name || user.email}.`
+      {
+        status: "active",
+        plan: plan.code,
+        extendDays: totalDays,
+      },
+      `Extended ${user.name || user.email} by +${totalDays} days (${count} × ${plan.label}).`
+    );
+  }
+
+  async function handleIncrementDevice(user: IvacUser) {
+    await patchUser(
+      user.id,
+      { incrementDevices: 1 },
+      `Added +1 device slot for ${user.name || user.email} (max ${user.maxDevices + 1}).`
+    );
+  }
+
+  async function handleSetPending(user: IvacUser) {
+    await patchUser(
+      user.id,
+      { status: "pending" },
+      `Moved ${user.name || user.email} to Pending status.`
     );
   }
 
   function promptSuspend(user: IvacUser) {
     setConfirmDialog({
       title: "Suspend User Access",
-      message: `Suspend IVAC SlotFast access for ${user.name} (${user.email})? They will be blocked on the next license check until re-activated.`,
-      confirmLabel: "Suspend Access",
+      message: `Suspend IVAC SlotFast access for ${user.name} (${user.email})? They will be blocked on the next license check.`,
+      confirmLabel: "Suspend",
       danger: true,
       onConfirm: async () => {
         await patchUser(
@@ -293,33 +316,42 @@ export default function IvacAdminClient({
     });
   }
 
+  function promptExpire(user: IvacUser) {
+    setConfirmDialog({
+      title: "Expire Subscription Immediately",
+      message: `Immediately expire the active subscription for ${user.name} (${user.email}) and mark their status as Expired?`,
+      confirmLabel: "Expire Now",
+      danger: true,
+      onConfirm: async () => {
+        await patchUser(
+          user.id,
+          { expireNow: true },
+          `Expired subscription immediately for ${user.name || user.email}.`
+        );
+      },
+    });
+  }
+
   function promptDelete(user: IvacUser) {
     setConfirmDialog({
-      title: "Delete & Revoke Access",
-      message: `Permanently delete ${user.name} (${user.email}, UID: ${user.uid}) and revoke all IVAC SlotFast access? This cannot be undone.`,
-      confirmLabel: "Delete Permanently",
+      title: "Delete User Permanently",
+      message: `Permanently delete ${user.name} (${user.email}, UID: ${user.uid}) and revoke all IVAC SlotFast access?`,
+      confirmLabel: "Delete User",
       danger: true,
       onConfirm: async () => {
         setBusyUserId(user.id);
-        setFeedback(null);
         try {
           const res = await fetch(`/api/admin/ivac/users/${encodeURIComponent(user.id)}`, {
             method: "DELETE",
           });
           const data = (await res.json()) as { deleted?: boolean; error?: string };
           if (!res.ok || data.error) {
-            throw new Error(data.error || "Failed to revoke/delete user.");
+            throw new Error(data.error || "Failed to delete user.");
           }
           setUsers((prev) => prev.filter((u) => u.id !== user.id));
-          setFeedback({
-            type: "success",
-            text: `Deleted and revoked access for ${user.name || user.email}.`,
-          });
+          pushFeedback("success", `Deleted user ${user.name || user.email}.`);
         } catch (err: unknown) {
-          setFeedback({
-            type: "error",
-            text: err instanceof Error ? err.message : "Failed to delete user.",
-          });
+          pushFeedback("error", err instanceof Error ? err.message : "Failed to delete user.");
         } finally {
           setBusyUserId(null);
         }
@@ -327,62 +359,22 @@ export default function IvacAdminClient({
     });
   }
 
-  function openEditModal(user: IvacUser) {
-    setEditingUser(user);
-    setEditPlan(user.plan);
-    setEditStatus(user.status);
-    setEditRole(user.role);
-    setEditExpiryInput(toDatetimeLocalValue(user.subscriptionExpiresAt));
-    setEditResetDevice(false);
-    setEditNotes(user.notes);
-  }
-
-  async function handleSaveEdit(e: React.FormEvent) {
+  async function handleConfirmRejectUser(e: React.FormEvent) {
     e.preventDefault();
-    if (!editingUser) return;
-    setEditBusy(true);
-    const payload: Record<string, unknown> = {
-      plan: editPlan,
-      status: editStatus,
-      role: editRole,
-      subscriptionExpiresAt:
-        editPlan === "lifetime"
-          ? null
-          : editExpiryInput
-          ? new Date(editExpiryInput).toISOString()
-          : null,
-      resetDevice: editResetDevice,
-      notes: editNotes,
-    };
+    if (!rejectUser) return;
+    setRejectBusy(true);
     const updated = await patchUser(
-      editingUser.id,
-      payload,
-      `Updated subscription & access settings for ${editingUser.name || editingUser.email}.`
-    );
-    setEditBusy(false);
-    if (updated) {
-      setEditingUser(null);
-    }
-  }
-
-  async function handleQuickExtendFromModal(days: number) {
-    if (!editingUser) return;
-    setEditBusy(true);
-    const updated = await patchUser(
-      editingUser.id,
+      rejectUser.id,
       {
-        status: "active",
-        plan: editPlan === "free" ? "monthly" : editPlan,
-        extendDays: days,
+        status: "rejected",
+        rejectionReason: rejectReason.trim() || "Access request rejected by admin",
       },
-      `Extended subscription by +${days} days for ${editingUser.name || editingUser.email}.`
+      `Rejected ${rejectUser.name || rejectUser.email}.`
     );
-    setEditBusy(false);
+    setRejectBusy(false);
     if (updated) {
-      setEditingUser(updated);
-      setEditPlan(updated.plan);
-      setEditStatus(updated.status);
-      setEditExpiryInput(toDatetimeLocalValue(updated.subscriptionExpiresAt));
+      setRejectUser(null);
+      setRejectReason("");
     }
   }
 
@@ -391,19 +383,21 @@ export default function IvacAdminClient({
     setAddBusy(true);
     setFeedback(null);
     try {
-      const daysNum = Number(newDurationDays);
+      const chosenPlan =
+        config.plans.find((p) => p.code === newPlanCode) ?? config.plans[0];
       const body: Record<string, unknown> = {
         name: newName.trim(),
         email: newEmail.trim(),
         phone: newPhone.trim(),
         role: newRole,
         status: newStatus,
-        plan: newPlan,
+        plan: chosenPlan?.code ?? newPlanCode,
+        maxDevices: Math.max(1, Number(newMaxDevices) || 1),
         notes: newNotes.trim(),
       };
       if (newUid.trim()) body.uid = newUid.trim();
-      if (newPlan !== "lifetime" && Number.isInteger(daysNum) && daysNum > 0) {
-        body.extendDays = daysNum;
+      if (chosenPlan && chosenPlan.durationDays > 0 && newStatus === "active") {
+        body.extendDays = chosenPlan.durationDays;
       }
 
       const res = await fetch("/api/admin/ivac/users", {
@@ -416,10 +410,7 @@ export default function IvacAdminClient({
         throw new Error(data.error || "Failed to register user.");
       }
       setUsers((prev) => [data.user!, ...prev]);
-      setFeedback({
-        type: "success",
-        text: `Registered ${data.user.name} (${data.user.email}).`,
-      });
+      pushFeedback("success", `Registered ${data.user.name} (${data.user.email}).`);
       setAddOpen(false);
       setNewName("");
       setNewEmail("");
@@ -427,54 +418,13 @@ export default function IvacAdminClient({
       setNewPhone("");
       setNewRole("user");
       setNewStatus("active");
-      setNewPlan("monthly");
-      setNewDurationDays("30");
+      setNewPlanCode(defaultPlanCode);
+      setNewMaxDevices("1");
       setNewNotes("");
     } catch (err: unknown) {
-      setFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to register user.",
-      });
+      pushFeedback("error", err instanceof Error ? err.message : "Failed to register user.");
     } finally {
       setAddBusy(false);
-    }
-  }
-
-  async function handleSaveConfig(e: React.FormEvent) {
-    e.preventDefault();
-    setSavingConfig(true);
-    setFeedback(null);
-    try {
-      const res = await fetch("/api/admin/ivac/config", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          serviceStatus: cfgStatus,
-          announcementEnabled: cfgEnabled,
-          announcementTitle: cfgTitle,
-          announcementMessage: cfgMessage,
-          announcementType: cfgType,
-          latestVersion: cfgLatest,
-          minSupportedVersion: cfgMin,
-          updateUrl: cfgUrl,
-        }),
-      });
-      const data = (await res.json()) as { config?: IvacGlobalConfig; error?: string };
-      if (!res.ok || !data.config) {
-        throw new Error(data.error || "Failed to save configuration.");
-      }
-      syncConfigForm(data.config);
-      setFeedback({
-        type: "success",
-        text: "IVAC SlotFast global configuration and announcement saved.",
-      });
-    } catch (err: unknown) {
-      setFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to save configuration.",
-      });
-    } finally {
-      setSavingConfig(false);
     }
   }
 
@@ -498,14 +448,11 @@ export default function IvacAdminClient({
   }
 
   const inputCls =
-    "w-full bg-white/5 border border-white/10 rounded-lg px-3.5 py-2 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-primary transition-colors";
-
-  const activePercent =
-    stats.totalUsers > 0 ? Math.round((stats.activeUsers / stats.totalUsers) * 100) : 0;
+    "w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-primary transition-colors";
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 sm:py-10">
-      {/* Page Header */}
+      {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div className="flex items-start gap-3.5">
           <div className="w-12 h-12 rounded-xl bg-white border border-glass-border p-1.5 flex items-center justify-center shrink-0">
@@ -517,50 +464,55 @@ export default function IvacAdminClient({
             />
           </div>
           <div>
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl sm:text-3xl font-bold text-white">
-                IVAC SlotFast
+                IVAC SlotFast Super Admin
               </h1>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-gray-400">
-                <span className={`w-2 h-2 rounded-full ${SERVICE_STATUS_DOT[config.serviceStatus]}`}></span>
-                {capitalize(config.serviceStatus)}
-              </span>
               <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-md bg-primary/10 border border-primary/30 text-primary">
                 {providerLabel}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-gray-400 mt-1">
-              Manage extension users, licenses, active devices, and global notices. Signed in as{" "}
-              <span className="text-primary">{adminEmail}</span>
+              Full license, device slot, TrxID queue, and plan offer management for{" "}
+              <span className="font-mono text-gray-300">appointment.ivacbd.com</span> extension.
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="https://microsoftedge.microsoft.com/addons/detail/ivac-slotfast/gkcaemiopidomifgpjpnhgohdfnlaaoj"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="bg-white/5 border border-white/10 text-gray-300 font-semibold py-2 px-3 rounded-lg hover:border-primary/40 hover:text-primary transition-colors text-xs inline-flex items-center gap-1.5"
+          >
+            <i className="fab fa-edge"></i>
+            <span className="hidden sm:inline">Edge Store</span>
+          </a>
           <a
             href="/ivac-slotfast-privacy.html"
             target="_blank"
             rel="noopener noreferrer"
-            className="bg-white/5 border border-white/10 text-gray-300 font-semibold py-2 px-3.5 rounded-lg hover:border-primary/40 hover:text-primary transition-colors text-xs sm:text-sm inline-flex items-center gap-1.5"
+            className="bg-white/5 border border-white/10 text-gray-300 font-semibold py-2 px-3 rounded-lg hover:border-primary/40 hover:text-primary transition-colors text-xs inline-flex items-center gap-1.5"
           >
-            <i className="fas fa-shield-alt text-xs"></i>
-            <span className="hidden sm:inline">Privacy Policy</span>
+            <i className="fas fa-shield-alt"></i>
+            <span className="hidden sm:inline">Privacy</span>
           </a>
           <button
             type="button"
             onClick={refreshAll}
             disabled={refreshing}
-            className="bg-white/5 border border-white/10 text-gray-300 font-semibold py-2 px-3.5 rounded-lg hover:bg-white/10 transition-colors text-xs sm:text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="bg-white/5 border border-white/10 text-gray-300 font-semibold py-2 px-3 rounded-lg hover:bg-white/10 transition-colors text-xs inline-flex items-center gap-1.5 disabled:opacity-50"
           >
-            <i className={`fas fa-sync-alt text-xs ${refreshing ? "fa-spin" : ""}`}></i>
+            <i className={`fas fa-sync-alt ${refreshing ? "fa-spin" : ""}`}></i>
             Refresh
           </button>
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="bg-primary text-black font-bold py-2 px-4 rounded-lg hover:opacity-90 transition-opacity text-xs sm:text-sm inline-flex items-center gap-1.5"
+            className="bg-primary text-black font-bold py-2 px-3.5 rounded-lg hover:opacity-90 transition-opacity text-xs inline-flex items-center gap-1.5"
           >
-            <i className="fas fa-user-plus text-xs"></i>
+            <i className="fas fa-user-plus"></i>
             Add User
           </button>
         </div>
@@ -571,9 +523,7 @@ export default function IvacAdminClient({
         <div
           role="status"
           className={`mb-6 rounded-xl border px-4 py-3 text-xs sm:text-sm flex items-center justify-between gap-3 ${
-            feedback.type === "success"
-              ? "ivac-badge-active"
-              : "ivac-badge-suspended"
+            feedback.type === "success" ? "ivac-badge-active" : "ivac-badge-suspended"
           }`}
         >
           <span className="flex items-center gap-2 font-medium">
@@ -595,11 +545,12 @@ export default function IvacAdminClient({
         </div>
       )}
 
-      {/* Overview / KPI Summary Cards */}
+      {/* Top 4 KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+        {/* 1. Total Users */}
         <div className="rounded-xl bg-glass-bg border border-glass-border p-4 sm:p-5">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
               Total Users
             </p>
             <i className="fas fa-users text-primary text-sm"></i>
@@ -608,47 +559,18 @@ export default function IvacAdminClient({
             {stats.totalUsers}
           </p>
           <p className="text-xs text-gray-400 mt-1">
-            Registered extension accounts
+            {stats.activeUsers} active · {stats.suspendedOrInactiveUsers + stats.rejectedUsers}{" "}
+            off/rejected
           </p>
         </div>
 
+        {/* 2. Active Subscriptions */}
         <div className="rounded-xl bg-glass-bg border border-glass-border p-4 sm:p-5">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Active Users
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+              Active Subscriptions
             </p>
-            <i className="fas fa-user-check text-emerald-500 text-sm"></i>
-          </div>
-          <p className="text-2xl sm:text-3xl font-bold text-white mt-2 font-mono">
-            {stats.activeUsers}
-          </p>
-          <p className="text-xs text-gray-400 mt-1">
-            {activePercent}% of total registered
-          </p>
-        </div>
-
-        <div className="rounded-xl bg-glass-bg border border-glass-border p-4 sm:p-5">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Pending / Trial / Inactive
-            </p>
-            <i className="fas fa-user-clock text-amber-500 text-sm"></i>
-          </div>
-          <p className="text-2xl sm:text-3xl font-bold text-white mt-2 font-mono">
-            {stats.pendingTrialInactiveUsers}
-          </p>
-          <p className="text-xs text-gray-400 mt-1">
-            {stats.pendingUsers} pending · {stats.trialUsers} trial ·{" "}
-            {stats.suspendedOrInactiveUsers} suspended/off
-          </p>
-        </div>
-
-        <div className="rounded-xl bg-glass-bg border border-glass-border p-4 sm:p-5">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Subscriptions
-            </p>
-            <i className="fas fa-key text-sky-500 text-sm"></i>
+            <i className="fas fa-key text-emerald-500 text-sm"></i>
           </div>
           <p className="text-2xl sm:text-3xl font-bold text-white mt-2 font-mono">
             {stats.activeSubscriptions}
@@ -657,58 +579,137 @@ export default function IvacAdminClient({
             {stats.expiringSoonSubscriptions} expiring ≤7d · {stats.expiredSubscriptions} expired
           </p>
         </div>
+
+        {/* 3. Pending Approvals / TrxIDs */}
+        <div className="rounded-xl bg-glass-bg border border-glass-border p-4 sm:p-5">
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+              Pending Approvals / TrxIDs
+            </p>
+            <i className="fas fa-clock text-amber-500 text-sm"></i>
+          </div>
+          <p className="text-2xl sm:text-3xl font-bold text-white mt-2 font-mono">
+            {stats.totalPendingApprovals}
+          </p>
+          <p className="text-xs text-gray-400 mt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setSubTab("users");
+                setStatusFilter("pending");
+              }}
+              className="hover:text-primary underline underline-offset-2"
+            >
+              {stats.pendingUsers} users
+            </button>{" "}
+            ·{" "}
+            <button
+              type="button"
+              onClick={() => setSubTab("trx")}
+              className="hover:text-primary underline underline-offset-2"
+            >
+              {stats.pendingTrxCount} TrxIDs
+            </button>
+          </p>
+        </div>
+
+        {/* 4. Active Admin / System Status */}
+        <div className="rounded-xl bg-glass-bg border border-glass-border p-4 sm:p-5">
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+              Admin / System Status
+            </p>
+            <span
+              className={`w-2.5 h-2.5 rounded-full ${SERVICE_STATUS_DOT[config.serviceStatus]}`}
+              title={config.serviceStatus}
+            ></span>
+          </div>
+          <p className="text-base sm:text-lg font-bold text-white mt-2 truncate">
+            {capitalize(config.serviceStatus)} · v{config.latestVersion}
+          </p>
+          <p className="text-xs text-gray-400 mt-1 truncate" title={adminEmail}>
+            Admin: <span className="text-primary">{adminEmail || "Authenticated"}</span>
+          </p>
+        </div>
       </div>
 
-      {/* Sub-Section Switcher */}
-      <div className="flex flex-wrap items-center gap-2 mb-6">
+      {/* Sub-Tabs Navigation: Users & Devices | TrxID Queue | Plans & Offers */}
+      <div className="flex gap-2 overflow-x-auto pb-1 mb-6">
         <button
           type="button"
-          onClick={() => setActiveTab("users")}
-          className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors inline-flex items-center gap-2 ${
-            activeTab === "users"
+          onClick={() => setSubTab("users")}
+          className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold border whitespace-nowrap shrink-0 transition-colors inline-flex items-center gap-2 ${
+            subTab === "users"
               ? "bg-primary/15 border-primary/40 text-primary"
               : "bg-glass-bg border-glass-border text-gray-400 hover:text-white"
           }`}
         >
-          <i className="fas fa-user-shield text-xs"></i>
-          Users &amp; Access ({users.length})
+          <i className="fas fa-users-cog text-xs"></i>
+          Users &amp; Devices
+          <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-white/10">
+            {users.length}
+          </span>
         </button>
+
         <button
           type="button"
-          onClick={() => setActiveTab("config")}
-          className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors inline-flex items-center gap-2 ${
-            activeTab === "config"
+          onClick={() => setSubTab("trx")}
+          className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold border whitespace-nowrap shrink-0 transition-colors inline-flex items-center gap-2 ${
+            subTab === "trx"
               ? "bg-primary/15 border-primary/40 text-primary"
               : "bg-glass-bg border-glass-border text-gray-400 hover:text-white"
           }`}
         >
-          <i className="fas fa-bullhorn text-xs"></i>
-          Global Config &amp; Notices
-          {config.announcementEnabled && (
-            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <i className="fas fa-receipt text-xs"></i>
+          TrxID Queue
+          {stats.pendingTrxCount > 0 ? (
+            <span className="font-mono text-[11px] px-1.5 py-0.5 rounded border ivac-badge-pending">
+              {stats.pendingTrxCount}
+            </span>
+          ) : (
+            <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-white/10">
+              {trxQueue.length}
+            </span>
           )}
         </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab("plans")}
+          className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold border whitespace-nowrap shrink-0 transition-colors inline-flex items-center gap-2 ${
+            subTab === "plans"
+              ? "bg-primary/15 border-primary/40 text-primary"
+              : "bg-glass-bg border-glass-border text-gray-400 hover:text-white"
+          }`}
+        >
+          <i className="fas fa-tags text-xs"></i>
+          Plans &amp; Offers
+          <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-white/10">
+            {config.plans.length}
+          </span>
+        </button>
       </div>
 
-      {activeTab === "users" ? (
-        <>
-          {/* Search & Filter Toolbar */}
-          <div className="rounded-xl bg-glass-bg border border-glass-border p-4 mb-5">
+      {/* SUB-TAB 1: USERS & DEVICES */}
+      {subTab === "users" && (
+        <div className="space-y-4">
+          {/* Search & Status Filter */}
+          <div className="rounded-xl bg-glass-bg border border-glass-border p-4">
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-              <div className="md:col-span-5 relative">
+              <div className="md:col-span-6 relative">
                 <i className="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-gray-400"></i>
                 <input
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search name, email, UID, phone, or device..."
+                  placeholder="Search email, name, UID, phone, or bound device..."
                   className={`${inputCls} pl-9`}
                 />
               </div>
 
-              <div className="md:col-span-3">
+              <div className="md:col-span-4">
                 <select
-                  aria-label="Filter by status"
+                  aria-label="Filter users by status"
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
                   className={inputCls}
@@ -717,32 +718,16 @@ export default function IvacAdminClient({
                   <option value="active">Active</option>
                   <option value="pending">Pending Approval</option>
                   <option value="trial">Trial</option>
-                  <option value="pending_trial_inactive">Pending / Trial / Inactive</option>
                   <option value="expiring_soon">Expiring Soon (≤ 7d)</option>
-                  <option value="expired">Expired Plans</option>
-                  <option value="inactive">Inactive</option>
+                  <option value="expired_or_past">Expired</option>
                   <option value="suspended">Suspended</option>
-                </select>
-              </div>
-
-              <div className="md:col-span-2">
-                <select
-                  aria-label="Filter by plan"
-                  value={planFilter}
-                  onChange={(e) => setPlanFilter(e.target.value as "all" | IvacPlan)}
-                  className={inputCls}
-                >
-                  <option value="all">All Plans</option>
-                  {IVAC_PLANS.map((p) => (
-                    <option key={p} value={p}>
-                      {capitalize(p)}
-                    </option>
-                  ))}
+                  <option value="rejected">Rejected</option>
+                  <option value="inactive">Inactive</option>
                 </select>
               </div>
 
               <div className="md:col-span-2 text-xs text-gray-400 md:text-right font-mono">
-                Showing <span className="text-white font-bold">{filteredUsers.length}</span> /{" "}
+                Showing <strong className="text-white">{filteredUsers.length}</strong> /{" "}
                 {users.length}
               </div>
             </div>
@@ -756,23 +741,23 @@ export default function IvacAdminClient({
               </div>
               <h2 className="text-base font-bold text-white">
                 {users.length === 0
-                  ? "No IVAC SlotFast users registered yet"
-                  : "No users match your current filters"}
+                  ? "No IVAC SlotFast users loaded yet"
+                  : "No users match your search or status filter"}
               </h2>
               <p className="text-xs sm:text-sm text-gray-400 mt-1 max-w-md mx-auto">
                 {users.length === 0
-                  ? `Currently connected to ${providerLabel}. Register a user manually below, or add your Firebase Admin env vars to sync live extension users.`
-                  : "Try clearing the search query or switching status/plan filters."}
+                  ? `Active backend: ${providerLabel}. Add a user directly below, or configure Firebase Admin env vars in Vercel to load live extension users.`
+                  : "Reset your search text or switch the status dropdown to view other users."}
               </p>
-              <div className="mt-5 flex justify-center gap-3 flex-wrap">
+              <div className="mt-5 flex justify-center gap-2.5 flex-wrap">
                 {users.length === 0 ? (
                   <button
                     type="button"
                     onClick={() => setAddOpen(true)}
                     className="bg-primary text-black font-bold py-2 px-4 rounded-lg text-xs sm:text-sm inline-flex items-center gap-1.5"
                   >
-                    <i className="fas fa-user-plus text-xs"></i>
-                    Add First User
+                    <i className="fas fa-user-plus"></i>
+                    Register First User
                   </button>
                 ) : (
                   <button
@@ -780,7 +765,6 @@ export default function IvacAdminClient({
                     onClick={() => {
                       setSearch("");
                       setStatusFilter("all");
-                      setPlanFilter("all");
                     }}
                     className="bg-white/5 border border-white/10 text-gray-300 font-semibold py-2 px-4 rounded-lg text-xs sm:text-sm hover:bg-white/10"
                   >
@@ -790,481 +774,310 @@ export default function IvacAdminClient({
               </div>
             </div>
           ) : (
-            <>
-              {/* Desktop Table */}
-              <div className="hidden lg:block rounded-xl bg-glass-bg border border-glass-border overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-sm">
-                    <thead>
-                      <tr className="border-b border-glass-border bg-black/20 text-[11px] uppercase tracking-wider text-gray-400">
-                        <th className="py-3.5 px-4 font-semibold">User &amp; UID</th>
-                        <th className="py-3.5 px-4 font-semibold">Role &amp; Status</th>
-                        <th className="py-3.5 px-4 font-semibold">Plan &amp; Validity</th>
-                        <th className="py-3.5 px-4 font-semibold">Device &amp; Activity</th>
-                        <th className="py-3.5 px-4 font-semibold text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-glass-border/60">
-                      {filteredUsers.map((user) => {
-                        const isBusy = busyUserId === user.id;
-                        const expired = isSubscriptionExpired(
-                          user.subscriptionExpiresAt,
-                          user.plan
-                        );
-                        const expiringSoon = isSubscriptionExpiringSoon(
-                          user.subscriptionExpiresAt,
-                          user.plan
-                        );
-                        const daysLeft = getDaysRemaining(user.subscriptionExpiresAt);
+            <div className="space-y-3">
+              {filteredUsers.map((user) => {
+                const isBusy = busyUserId === user.id;
+                const expired =
+                  user.status === "expired" ||
+                  isSubscriptionExpired(user.subscriptionExpiresAt, user.plan);
+                const expiringSoon = isSubscriptionExpiringSoon(
+                  user.subscriptionExpiresAt,
+                  user.plan
+                );
+                const daysLeft = getDaysRemaining(user.subscriptionExpiresAt);
+                const chosenPlanCode = selectedPlanByUser[user.id] ?? defaultPlanCode;
+                const multiplier = getMultiplier(user.id);
 
-                        return (
-                          <tr
-                            key={user.id}
-                            className="hover:bg-white/[0.02] transition-colors align-top"
+                return (
+                  <div
+                    key={user.id}
+                    className="rounded-xl bg-glass-bg border border-glass-border p-4 sm:p-5 space-y-4"
+                  >
+                    {/* Top Row: User Info + Subscription + Device Meta */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+                      <div className="lg:col-span-5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm sm:text-base font-bold text-white truncate">
+                            {user.name}
+                          </h3>
+                          <span
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${
+                              STATUS_BADGE_MAP[user.status]
+                            }`}
                           >
-                            {/* User & UID */}
-                            <td className="py-4 px-4">
-                              <div className="font-semibold text-white">{user.name}</div>
-                              <div className="text-xs text-gray-400 break-all">{user.email}</div>
-                              <div className="mt-1 flex items-center gap-2 text-[11px] font-mono text-gray-500">
-                                <span title={user.uid}>
-                                  UID: {user.uid.length > 18 ? `${user.uid.slice(0, 18)}…` : user.uid}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => copyUid(user.uid)}
-                                  className="text-primary hover:underline"
-                                  title="Copy UID"
-                                >
-                                  {copiedUid === user.uid ? "Copied" : "Copy"}
-                                </button>
-                              </div>
-                              {user.phone && (
-                                <div className="text-[11px] text-gray-400 mt-0.5">
-                                  <i className="fas fa-phone mr-1 opacity-70"></i>
-                                  {user.phone}
-                                </div>
-                              )}
-                            </td>
-
-                            {/* Role & Status */}
-                            <td className="py-4 px-4">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span
-                                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${
-                                    STATUS_BADGE_MAP[user.status]
-                                  }`}
-                                >
-                                  {capitalize(user.status)}
-                                </span>
-                                <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-gray-400 uppercase">
-                                  {user.role}
-                                </span>
-                              </div>
-                              {user.notes && (
-                                <p
-                                  className="text-[11px] text-gray-400 mt-1.5 line-clamp-2 max-w-[200px]"
-                                  title={user.notes}
-                                >
-                                  {user.notes}
-                                </p>
-                              )}
-                            </td>
-
-                            {/* Plan & Validity */}
-                            <td className="py-4 px-4">
-                              <div className="font-semibold text-white text-xs uppercase tracking-wide">
-                                {user.plan}
-                              </div>
-                              <div className="text-xs text-gray-400 mt-0.5">
-                                {user.plan === "lifetime" ? (
-                                  <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                                    Lifetime access
-                                  </span>
-                                ) : user.subscriptionExpiresAt ? (
-                                  <>
-                                    <span>Until {formatDateShort(user.subscriptionExpiresAt)}</span>
-                                    {expired && (
-                                      <span className="ml-1.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border ivac-badge-suspended">
-                                        Expired
-                                      </span>
-                                    )}
-                                    {!expired && expiringSoon && daysLeft !== null && (
-                                      <span className="ml-1.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border ivac-badge-pending">
-                                        {daysLeft}d left
-                                      </span>
-                                    )}
-                                  </>
-                                ) : (
-                                  "No expiry set"
-                                )}
-                              </div>
-                            </td>
-
-                            {/* Device & Activity */}
-                            <td className="py-4 px-4 text-xs text-gray-400">
-                              <div className="flex items-center gap-1.5">
-                                <i className="fas fa-desktop text-[11px] opacity-70"></i>
-                                <span className="text-gray-300 truncate max-w-[160px]">
-                                  {user.deviceName || user.deviceId || "Unbound"}
-                                </span>
-                              </div>
-                              {user.extensionVersion && (
-                                <div className="font-mono text-[11px] text-gray-500 mt-0.5">
-                                  v{user.extensionVersion}
-                                </div>
-                              )}
-                              <div className="text-[11px] text-gray-500 mt-0.5">
-                                Last active: {formatDateTime(user.lastActiveAt)}
-                              </div>
-                            </td>
-
-                            {/* Actions */}
-                            <td className="py-4 px-4">
-                              <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                                {user.status !== "active" ? (
-                                  <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={() => handleQuickActivate(user)}
-                                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border ivac-badge-active hover:opacity-85 transition-opacity disabled:opacity-50"
-                                    title="Activate / Approve user"
-                                  >
-                                    {isBusy ? "..." : "Approve"}
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={() => promptSuspend(user)}
-                                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border ivac-badge-pending hover:opacity-85 transition-opacity disabled:opacity-50"
-                                    title="Deactivate / Suspend user"
-                                  >
-                                    Suspend
-                                  </button>
-                                )}
-
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => openEditModal(user)}
-                                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 transition-colors disabled:opacity-50"
-                                  title="Set or extend subscription & validity"
-                                >
-                                  Plan / Extend
-                                </button>
-
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => promptDelete(user)}
-                                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border ivac-badge-suspended hover:opacity-85 transition-opacity disabled:opacity-50"
-                                  title="Delete and revoke access"
-                                >
-                                  Revoke
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Mobile / Tablet Card List */}
-              <div className="lg:hidden space-y-3">
-                {filteredUsers.map((user) => {
-                  const isBusy = busyUserId === user.id;
-                  const expired = isSubscriptionExpired(user.subscriptionExpiresAt, user.plan);
-                  const expiringSoon = isSubscriptionExpiringSoon(
-                    user.subscriptionExpiresAt,
-                    user.plan
-                  );
-                  const daysLeft = getDaysRemaining(user.subscriptionExpiresAt);
-
-                  return (
-                    <div
-                      key={user.id}
-                      className="rounded-xl bg-glass-bg border border-glass-border p-4 space-y-3"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <h3 className="font-semibold text-white truncate">{user.name}</h3>
-                          <p className="text-xs text-gray-400 break-all">{user.email}</p>
-                          <p className="text-[11px] font-mono text-gray-500 mt-0.5 break-all">
-                            UID: {user.uid}
-                          </p>
+                            {capitalize(user.status)}
+                          </span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-gray-400 uppercase">
+                            {user.role}
+                          </span>
                         </div>
-                        <span
-                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border shrink-0 ${
-                            STATUS_BADGE_MAP[user.status]
-                          }`}
-                        >
-                          {capitalize(user.status)}
-                        </span>
+                        <p className="text-xs text-gray-400 break-all mt-0.5">{user.email}</p>
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono text-gray-500 mt-1">
+                          <span title={user.uid}>
+                            UID: {user.uid.length > 22 ? `${user.uid.slice(0, 22)}…` : user.uid}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => copyUid(user.uid)}
+                            className="text-primary hover:underline"
+                          >
+                            {copiedUid === user.uid ? "Copied" : "Copy"}
+                          </button>
+                          {user.phone && <span>· {user.phone}</span>}
+                        </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-glass-border/50">
-                        <div>
-                          <span className="text-[10px] uppercase tracking-wider text-gray-500 block">
-                            Plan &amp; Role
+                      <div className="lg:col-span-4 text-xs space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-gray-500 uppercase text-[10px] font-semibold">
+                            Plan:
                           </span>
-                          <span className="text-white font-semibold uppercase">
+                          <span className="font-mono font-semibold text-white uppercase">
                             {user.plan}
-                          </span>{" "}
-                          <span className="text-gray-400">· {user.role}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] uppercase tracking-wider text-gray-500 block">
-                            Validity
-                          </span>
-                          <span className="text-gray-300">
-                            {user.plan === "lifetime"
-                              ? "Lifetime"
-                              : user.subscriptionExpiresAt
-                              ? formatDateShort(user.subscriptionExpiresAt)
-                              : "No expiry"}
                           </span>
                           {expired && (
-                            <span className="ml-1 text-[10px] font-bold text-red-500">
-                              (Expired)
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border ivac-badge-suspended">
+                              Expired
                             </span>
                           )}
                           {!expired && expiringSoon && daysLeft !== null && (
-                            <span className="ml-1 text-[10px] font-bold text-amber-500">
-                              ({daysLeft}d left)
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border ivac-badge-pending">
+                              {daysLeft}d left
                             </span>
                           )}
                         </div>
-                        <div>
-                          <span className="text-[10px] uppercase tracking-wider text-gray-500 block">
-                            Device / Version
-                          </span>
-                          <span className="text-gray-300 truncate block">
-                            {user.deviceName || user.deviceId || "Unbound"}
-                            {user.extensionVersion ? ` · v${user.extensionVersion}` : ""}
-                          </span>
+                        <div className="text-gray-400">
+                          Validity:{" "}
+                          <strong className="text-gray-200">
+                            {isLifetimePlan(user.plan)
+                              ? "Lifetime"
+                              : user.subscriptionExpiresAt
+                              ? formatDateShort(user.subscriptionExpiresAt)
+                              : "No expiry set"}
+                          </strong>
                         </div>
-                        <div>
-                          <span className="text-[10px] uppercase tracking-wider text-gray-500 block">
-                            Last Active
-                          </span>
-                          <span className="text-gray-300">
-                            {formatDateTime(user.lastActiveAt)}
-                          </span>
-                        </div>
+                        {user.rejectionReason && (
+                          <p className="text-[11px] text-red-400">
+                            Rejected: {user.rejectionReason}
+                          </p>
+                        )}
                       </div>
 
-                      {user.notes && (
-                        <p className="text-xs text-gray-400 bg-black/10 rounded-lg px-3 py-2 border border-glass-border/40">
-                          {user.notes}
-                        </p>
-                      )}
-
-                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-glass-border/50">
-                        {user.status !== "active" ? (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleQuickActivate(user)}
-                            className="py-2 px-2 rounded-lg text-xs font-semibold border ivac-badge-active disabled:opacity-50"
-                          >
-                            {isBusy ? "..." : "Approve"}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => promptSuspend(user)}
-                            className="py-2 px-2 rounded-lg text-xs font-semibold border ivac-badge-pending disabled:opacity-50"
-                          >
-                            Suspend
-                          </button>
+                      <div className="lg:col-span-3 text-xs space-y-1 lg:text-right">
+                        <div className="text-gray-300 font-mono">
+                          Devices:{" "}
+                          <strong className="text-white">
+                            {user.devices.length} / {user.maxDevices}
+                          </strong>
+                          {user.extensionVersion && (
+                            <span className="text-gray-500 ml-1.5">v{user.extensionVersion}</span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-gray-500">
+                          Last active: {formatDateTime(user.lastActiveAt)}
+                        </div>
+                        {user.notes && (
+                          <p className="text-[11px] text-gray-400 truncate" title={user.notes}>
+                            Note: {user.notes}
+                          </p>
                         )}
+                      </div>
+                    </div>
+
+                    {/* Super Admin Inline Action Controls */}
+                    <div className="pt-3 border-t border-glass-border/60 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+                      {/* Left: Plan selector + Multiplier + Extend + +1 Dev */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          aria-label={`Select plan for ${user.name}`}
+                          value={chosenPlanCode}
+                          onChange={(e) =>
+                            setSelectedPlanByUser((prev) => ({
+                              ...prev,
+                              [user.id]: e.target.value,
+                            }))
+                          }
+                          className="bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-primary"
+                        >
+                          {(activePlans.length > 0 ? activePlans : config.plans).map((p) => (
+                            <option key={p.id} value={p.code}>
+                              {p.label}
+                            </option>
+                          ))}
+                          <option value="lifetime">Lifetime</option>
+                        </select>
+
+                        <input
+                          type="number"
+                          aria-label={`Multiplier count for ${user.name}`}
+                          min={1}
+                          max={24}
+                          value={multiplier}
+                          onChange={(e) =>
+                            setMultiplierByUser((prev) => ({
+                              ...prev,
+                              [user.id]: Math.max(1, Math.min(24, Number(e.target.value) || 1)),
+                            }))
+                          }
+                          className="w-14 bg-white/5 border border-white/10 rounded-lg px-2 py-1.5 text-xs font-mono text-center text-white focus:outline-none focus:border-primary"
+                        />
+
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() => openEditModal(user)}
-                          className="py-2 px-2 rounded-lg text-xs font-semibold bg-primary/10 border border-primary/30 text-primary disabled:opacity-50"
+                          onClick={() => void handleExtendUser(user)}
+                          className="px-3 py-1.5 rounded-lg text-xs font-bold border ivac-badge-active hover:opacity-85 transition-opacity disabled:opacity-50 inline-flex items-center gap-1"
                         >
-                          Plan / Edit
+                          <i className="fas fa-calendar-plus text-[11px]"></i>
+                          {isBusy ? "..." : "Extend"}
                         </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleIncrementDevice(user)}
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border ivac-badge-trial hover:opacity-85 transition-opacity disabled:opacity-50"
+                          title="Add 1 extra device slot"
+                        >
+                          {config.extraDeviceLabel}
+                        </button>
+                      </div>
+
+                      {/* Right: Pending, Suspend, Expire, Reject, Devices, Delete */}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isBusy || user.status === "pending"}
+                          onClick={() => void handleSetPending(user)}
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border ivac-badge-pending hover:opacity-85 disabled:opacity-40"
+                        >
+                          Pending
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy || user.status === "suspended"}
+                          onClick={() => promptSuspend(user)}
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border ivac-badge-suspended hover:opacity-85 disabled:opacity-40"
+                        >
+                          Suspend
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => promptExpire(user)}
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border ivac-badge-inactive hover:opacity-85 disabled:opacity-40"
+                        >
+                          Expire
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy || user.status === "rejected"}
+                          onClick={() => {
+                            setRejectUser(user);
+                            setRejectReason(user.rejectionReason || "");
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border ivac-badge-suspended hover:opacity-85 disabled:opacity-40"
+                        >
+                          Reject
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setDevicesUserId(user.id)}
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 transition-colors disabled:opacity-50 inline-flex items-center gap-1"
+                        >
+                          <i className="fas fa-laptop text-[11px]"></i>
+                          Devices ({user.devices.length}/{user.maxDevices})
+                        </button>
+
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => promptDelete(user)}
-                          className="py-2 px-2 rounded-lg text-xs font-semibold border ivac-badge-suspended disabled:opacity-50"
+                          className="p-1.5 rounded-lg text-xs text-gray-400 hover:text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/25 disabled:opacity-40"
+                          title="Delete user permanently"
+                          aria-label={`Delete ${user.name}`}
                         >
-                          Revoke
+                          <i className="fas fa-trash-alt"></i>
                         </button>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            </>
+                  </div>
+                );
+              })}
+            </div>
           )}
-        </>
-      ) : (
-        /* Global Configuration & Announcements Panel */
-        <form
-          onSubmit={handleSaveConfig}
-          className="rounded-xl bg-glass-bg border border-glass-border p-5 sm:p-7 space-y-6"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-glass-border">
-            <div>
-              <h2 className="text-lg font-bold text-white">
-                Global Service Status, Version &amp; Announcements
-              </h2>
-              <p className="text-xs text-gray-400 mt-0.5">
-                Control extension-wide operational status, version enforcement, and user notices.
-              </p>
-            </div>
-            {config.updatedAt && (
-              <span className="text-xs font-mono text-gray-400">
-                Updated: {formatDateTime(config.updatedAt)}
-              </span>
-            )}
-          </div>
+        </div>
+      )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                Global Service Status
-              </label>
-              <select
-                value={cfgStatus}
-                onChange={(e) => setCfgStatus(e.target.value as IvacServiceStatus)}
-                className={inputCls}
-              >
-                {IVAC_SERVICE_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {capitalize(s)}
-                  </option>
-                ))}
-              </select>
-            </div>
+      {/* SUB-TAB 2: TRXID QUEUE */}
+      {subTab === "trx" && (
+        <IvacTrxQueuePanel
+          trxQueue={trxQueue}
+          plans={config.plans}
+          extraDevicePriceBdt={config.extraDevicePriceBdt}
+          onTrxCreated={(trx) => setTrxQueue((prev) => [trx, ...prev])}
+          onTrxReviewed={(trx, updatedUser) => {
+            setTrxQueue((prev) => prev.map((item) => (item.id === trx.id ? trx : item)));
+            if (updatedUser) {
+              setUsers((prev) => {
+                const exists = prev.some((u) => u.id === updatedUser.id);
+                return exists
+                  ? prev.map((u) => (u.id === updatedUser.id ? updatedUser : u))
+                  : [updatedUser, ...prev];
+              });
+            }
+          }}
+          onTrxDeleted={(id) => setTrxQueue((prev) => prev.filter((item) => item.id !== id))}
+          onFeedback={pushFeedback}
+        />
+      )}
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                Update / Store URL
-              </label>
-              <input
-                type="text"
-                value={cfgUrl}
-                onChange={(e) => setCfgUrl(e.target.value)}
-                placeholder="https://www.masudulhasan.me/ivac-slotfast-privacy.html"
-                className={inputCls}
-              />
-            </div>
+      {/* SUB-TAB 3: PLANS & OFFERS + GLOBAL CONFIG */}
+      {subTab === "plans" && (
+        <IvacPlansOffersPanel
+          config={config}
+          onConfigSaved={(next) => setConfig(next)}
+          onFeedback={pushFeedback}
+        />
+      )}
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                Latest Extension Version
-              </label>
-              <input
-                type="text"
-                value={cfgLatest}
-                onChange={(e) => setCfgLatest(e.target.value)}
-                placeholder="1.0.0"
-                required
-                className={`${inputCls} font-mono`}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                Minimum Supported Version
-              </label>
-              <input
-                type="text"
-                value={cfgMin}
-                onChange={(e) => setCfgMin(e.target.value)}
-                placeholder="1.0.0"
-                required
-                className={`${inputCls} font-mono`}
-              />
-            </div>
-          </div>
-
-          {/* Announcement Banner Settings */}
-          <div className="pt-4 border-t border-glass-border space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold text-white">Extension Announcement Banner</h3>
-                <p className="text-xs text-gray-400">
-                  Display an optional notice inside the IVAC SlotFast popup/dashboard.
-                </p>
-              </div>
-              <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-white">
-                <input
-                  type="checkbox"
-                  checked={cfgEnabled}
-                  onChange={(e) => setCfgEnabled(e.target.checked)}
-                  className="w-4 h-4 accent-primary rounded"
-                />
-                Enable Announcement
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="md:col-span-2 space-y-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                  Announcement Title
-                </label>
-                <input
-                  type="text"
-                  value={cfgTitle}
-                  onChange={(e) => setCfgTitle(e.target.value)}
-                  placeholder="e.g., Slot Window Notice or New Update Available"
-                  className={inputCls}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                  Banner Severity
-                </label>
-                <select
-                  value={cfgType}
-                  onChange={(e) => setCfgType(e.target.value as IvacAnnouncementType)}
-                  className={inputCls}
-                >
-                  {IVAC_ANNOUNCEMENT_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {capitalize(t)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                Announcement Message
-              </label>
-              <textarea
-                rows={3}
-                value={cfgMessage}
-                onChange={(e) => setCfgMessage(e.target.value)}
-                placeholder="Write a concise notice for IVAC SlotFast users..."
-                className={`${inputCls} resize-y`}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <button
-              type="submit"
-              disabled={savingConfig}
-              className="bg-primary text-black font-bold py-2.5 px-6 rounded-lg hover:opacity-90 transition-opacity text-sm disabled:opacity-50 inline-flex items-center gap-2"
-            >
-              <i className={`fas ${savingConfig ? "fa-circle-notch fa-spin" : "fa-save"}`}></i>
-              {savingConfig ? "Saving..." : "Save Configuration"}
-            </button>
-          </div>
-        </form>
+      {/* DEVICES MANAGEMENT MODAL */}
+      {devicesUser && (
+        <IvacDevicesModal
+          user={devicesUser}
+          extraDeviceLabel={config.extraDeviceLabel}
+          busy={busyUserId === devicesUser.id}
+          onClose={() => setDevicesUserId(null)}
+          onAdjustSlots={async (delta) => {
+            await patchUser(
+              devicesUser.id,
+              { incrementDevices: delta },
+              `Updated max device slots for ${devicesUser.name} (${Math.max(
+                1,
+                devicesUser.maxDevices + delta
+              )}).`
+            );
+          }}
+          onRevokeDevice={async (deviceId) => {
+            await patchUser(
+              devicesUser.id,
+              { revokeDeviceId: deviceId },
+              `Unbound device ${deviceId} from ${devicesUser.name}.`
+            );
+          }}
+          onRevokeAll={async () => {
+            await patchUser(
+              devicesUser.id,
+              { resetDevice: true },
+              `Revoked all bound devices for ${devicesUser.name}.`
+            );
+          }}
+        />
       )}
 
       {/* ADD USER MODAL */}
@@ -1299,7 +1112,7 @@ export default function IvacAdminClient({
                     required
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    placeholder="Applicant / User Name"
+                    placeholder="User Name"
                     className={inputCls}
                   />
                 </div>
@@ -1341,7 +1154,7 @@ export default function IvacAdminClient({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-gray-400 uppercase">Status</label>
                   <select
@@ -1373,37 +1186,32 @@ export default function IvacAdminClient({
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-gray-400 uppercase">Plan</label>
                   <select
-                    value={newPlan}
-                    onChange={(e) => setNewPlan(e.target.value as IvacPlan)}
+                    value={newPlanCode}
+                    onChange={(e) => setNewPlanCode(e.target.value)}
                     className={inputCls}
                   >
-                    {IVAC_PLANS.map((p) => (
-                      <option key={p} value={p}>
-                        {capitalize(p)}
+                    {config.plans.map((p) => (
+                      <option key={p.id} value={p.code}>
+                        {p.label}
                       </option>
                     ))}
+                    <option value="lifetime">Lifetime</option>
                   </select>
                 </div>
-              </div>
-
-              {newPlan !== "lifetime" && (
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-gray-400 uppercase">
-                    Initial Validity (Days)
+                    Max Devs
                   </label>
-                  <select
-                    value={newDurationDays}
-                    onChange={(e) => setNewDurationDays(e.target.value)}
-                    className={inputCls}
-                  >
-                    <option value="0">No expiry set</option>
-                    <option value="7">7 Days (Trial / Weekly)</option>
-                    <option value="30">30 Days (Monthly)</option>
-                    <option value="90">90 Days (Quarterly)</option>
-                    <option value="365">365 Days (Yearly)</option>
-                  </select>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={newMaxDevices}
+                    onChange={(e) => setNewMaxDevices(e.target.value)}
+                    className={`${inputCls} font-mono`}
+                  />
                 </div>
-              )}
+              </div>
 
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-gray-400 uppercase">Notes</label>
@@ -1437,148 +1245,44 @@ export default function IvacAdminClient({
         </div>
       )}
 
-      {/* EDIT / SUBSCRIPTION VALIDITY MODAL */}
-      {editingUser && (
+      {/* REJECT USER MODAL */}
+      {rejectUser && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="edit-ivac-user-title"
+          aria-labelledby="reject-user-title"
         >
-          <div className="admin-modal-card bg-[#0f1523] border border-glass-border rounded-xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 mb-4 border-b border-glass-border">
-              <div>
-                <h2 id="edit-ivac-user-title" className="font-bold text-base text-white">
-                  Subscription &amp; Access — {editingUser.name}
-                </h2>
-                <p className="text-xs text-gray-400 font-mono">{editingUser.email}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingUser(null)}
-                className="text-gray-400 hover:text-white p-1"
-                aria-label="Close modal"
-              >
-                <i className="fas fa-times"></i>
-              </button>
-            </div>
-
-            {/* One-Click Subscription Extension */}
-            <div className="mb-4 p-3.5 rounded-lg bg-black/15 border border-glass-border">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-2">
-                Quick Extend Validity (Activates &amp; Adds Days)
-              </p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {QUICK_EXTEND_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.days}
-                    type="button"
-                    disabled={editBusy}
-                    onClick={() => handleQuickExtendFromModal(opt.days)}
-                    className="py-1.5 px-2 rounded-lg text-xs font-semibold bg-primary/10 border border-primary/30 text-primary hover:bg-primary hover:text-black transition-colors disabled:opacity-50"
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <form onSubmit={handleSaveEdit} className="space-y-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-gray-400 uppercase">Status</label>
-                  <select
-                    value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value as IvacUserStatus)}
-                    className={inputCls}
-                  >
-                    {IVAC_USER_STATUSES.map((s) => (
-                      <option key={s} value={s}>
-                        {capitalize(s)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-gray-400 uppercase">Role</label>
-                  <select
-                    value={editRole}
-                    onChange={(e) => setEditRole(e.target.value as IvacUserRole)}
-                    className={inputCls}
-                  >
-                    {IVAC_USER_ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {capitalize(r)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-gray-400 uppercase">Plan</label>
-                  <select
-                    value={editPlan}
-                    onChange={(e) => setEditPlan(e.target.value as IvacPlan)}
-                    className={inputCls}
-                  >
-                    {IVAC_PLANS.map((p) => (
-                      <option key={p} value={p}>
-                        {capitalize(p)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {editPlan !== "lifetime" && (
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-gray-400 uppercase">
-                    Exact Subscription Expiry
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={editExpiryInput}
-                    onChange={(e) => setEditExpiryInput(e.target.value)}
-                    className={inputCls}
-                  />
-                </div>
-              )}
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-gray-400 uppercase">Admin Notes</label>
-                <textarea
-                  rows={2}
-                  value={editNotes}
-                  onChange={(e) => setEditNotes(e.target.value)}
-                  className={inputCls}
-                />
-              </div>
-
-              <label className="flex items-center gap-2.5 text-xs text-gray-300 cursor-pointer pt-1">
-                <input
-                  type="checkbox"
-                  checked={editResetDevice}
-                  onChange={(e) => setEditResetDevice(e.target.checked)}
-                  className="w-4 h-4 accent-primary rounded"
-                />
-                Reset bound active device ({editingUser.deviceName || editingUser.deviceId || "none"})
-              </label>
-
-              <div className="flex justify-end gap-2.5 pt-2">
+          <div className="admin-modal-card bg-[#0f1523] border border-glass-border rounded-xl p-6 w-full max-w-md">
+            <h2 id="reject-user-title" className="text-base font-bold text-white">
+              Reject User — {rejectUser.name}
+            </h2>
+            <p className="text-xs text-gray-400 mt-1">
+              Reject access for {rejectUser.email} and optionally record a reason.
+            </p>
+            <form onSubmit={handleConfirmRejectUser} className="space-y-4 mt-4">
+              <textarea
+                rows={3}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Reason for rejection (optional)..."
+                className={inputCls}
+              />
+              <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setEditingUser(null)}
+                  disabled={rejectBusy}
+                  onClick={() => setRejectUser(null)}
                   className="px-4 py-2 rounded-lg border border-glass-border text-gray-300 text-xs sm:text-sm hover:bg-white/5"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={editBusy}
-                  className="px-5 py-2 rounded-lg bg-primary text-black font-bold text-xs sm:text-sm disabled:opacity-50"
+                  disabled={rejectBusy}
+                  className="px-4 py-2 rounded-lg bg-red-600 text-white font-bold text-xs sm:text-sm hover:bg-red-700 disabled:opacity-50"
                 >
-                  {editBusy ? "Saving..." : "Save Changes"}
+                  {rejectBusy ? "Rejecting..." : "Confirm Reject"}
                 </button>
               </div>
             </form>

@@ -140,6 +140,7 @@ CREATE TABLE IF NOT EXISTS public.projects (
     description    text NOT NULL DEFAULT '',
     live_url       text NOT NULL DEFAULT '',
     github_url     text NOT NULL DEFAULT '',
+    store_links    jsonb NOT NULL DEFAULT '[]'::jsonb,
     is_placeholder boolean NOT NULL DEFAULT false,
     bullets        jsonb NOT NULL DEFAULT '[]'::jsonb,
     sort_order     int NOT NULL DEFAULT 0,
@@ -316,11 +317,14 @@ CREATE TABLE IF NOT EXISTS public.ivac_users (
     status                  text NOT NULL DEFAULT 'pending',
     plan                    text NOT NULL DEFAULT 'free',
     subscription_expires_at timestamptz NULL,
+    max_devices             int NOT NULL DEFAULT 1,
+    devices                 jsonb NOT NULL DEFAULT '[]'::jsonb,
     device_id               text NOT NULL DEFAULT '',
     device_name             text NOT NULL DEFAULT '',
     extension_version       text NOT NULL DEFAULT '',
     last_active_at          timestamptz NULL,
     notes                   text NOT NULL DEFAULT '',
+    rejection_reason        text NOT NULL DEFAULT '',
     created_at              timestamptz NOT NULL DEFAULT now(),
     updated_at              timestamptz NOT NULL DEFAULT now(),
     updated_by              uuid REFERENCES auth.users(id)
@@ -334,11 +338,52 @@ CREATE TABLE IF NOT EXISTS public.ivac_config (
     announcement_message  text NOT NULL DEFAULT '',
     announcement_type     text NOT NULL DEFAULT 'info',
     latest_version        text NOT NULL DEFAULT '1.0.0',
-    min_supported_version text NOT NULL DEFAULT '1.0.0',
-    update_url            text NOT NULL DEFAULT 'https://www.masudulhasan.me/ivac-slotfast-privacy.html',
-    updated_at            timestamptz NOT NULL DEFAULT now(),
-    updated_by            uuid REFERENCES auth.users(id)
+    min_supported_version  text NOT NULL DEFAULT '1.0.0',
+    update_url             text NOT NULL DEFAULT 'https://microsoftedge.microsoft.com/addons/detail/ivac-slotfast/gkcaemiopidomifgpjpnhgohdfnlaaoj',
+    plans                  jsonb NOT NULL DEFAULT '[{"id":"plan-15d","code":"15d","label":"15 Days (15d)","durationDays":15,"priceBdt":500,"deviceSlots":1,"badge":"Starter","isActive":true},{"id":"plan-30d","code":"30d","label":"1 Month (30d)","durationDays":30,"priceBdt":1000,"deviceSlots":1,"badge":"Popular","isActive":true},{"id":"plan-90d","code":"90d","label":"3 Months (90d)","durationDays":90,"priceBdt":2500,"deviceSlots":1,"badge":"Best Value","isActive":true},{"id":"plan-180d","code":"180d","label":"6 Months (180d)","durationDays":180,"priceBdt":4500,"deviceSlots":1,"badge":"Pro","isActive":true}]'::jsonb,
+    extra_device_price_bdt int NOT NULL DEFAULT 1000,
+    extra_device_label     text NOT NULL DEFAULT '+1 Dev (+1000 BDT)',
+    updated_at             timestamptz NOT NULL DEFAULT now(),
+    updated_by             uuid REFERENCES auth.users(id)
 );
+
+CREATE TABLE IF NOT EXISTS public.ivac_trx_queue (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    trx_id           text NOT NULL,
+    user_id          text NOT NULL DEFAULT '',
+    user_uid         text NOT NULL DEFAULT '',
+    user_email       text NOT NULL DEFAULT '',
+    user_name        text NOT NULL DEFAULT '',
+    sender_phone     text NOT NULL DEFAULT '',
+    payment_method   text NOT NULL DEFAULT 'bKash',
+    amount_bdt       int NOT NULL DEFAULT 0,
+    plan_code        text NOT NULL DEFAULT '30d',
+    plan_label       text NOT NULL DEFAULT '1 Month (30d)',
+    duration_days    int NOT NULL DEFAULT 30,
+    extra_devices    int NOT NULL DEFAULT 0,
+    status           text NOT NULL DEFAULT 'pending',
+    notes            text NOT NULL DEFAULT '',
+    rejection_reason text NOT NULL DEFAULT '',
+    reviewed_by      text NOT NULL DEFAULT '',
+    reviewed_at      timestamptz NULL,
+    created_at       timestamptz NOT NULL DEFAULT now(),
+    updated_at       timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ivac_trx_queue_status_idx  ON public.ivac_trx_queue (status);
+CREATE INDEX IF NOT EXISTS ivac_trx_queue_trx_id_idx  ON public.ivac_trx_queue (trx_id);
+CREATE INDEX IF NOT EXISTS ivac_trx_queue_created_idx ON public.ivac_trx_queue (created_at DESC);
+
+ALTER TABLE public.ivac_trx_queue ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "auth_full_crud" ON public.ivac_trx_queue;
+CREATE POLICY "auth_full_crud" ON public.ivac_trx_queue
+    FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+DROP TRIGGER IF EXISTS set_updated_at ON public.ivac_trx_queue;
+CREATE TRIGGER set_updated_at
+    BEFORE UPDATE ON public.ivac_trx_queue
+    FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 CREATE INDEX IF NOT EXISTS ivac_users_status_idx  ON public.ivac_users (status);
 CREATE INDEX IF NOT EXISTS ivac_users_email_idx   ON public.ivac_users (email);

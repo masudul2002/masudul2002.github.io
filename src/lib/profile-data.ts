@@ -58,6 +58,12 @@ export interface Experience {
   cvBullets: string[];
 }
 
+export interface ProjectStoreLink {
+  label: string;
+  url: string;
+  icon?: string;
+}
+
 export interface Project {
   key: string;
   title: string;
@@ -69,6 +75,7 @@ export interface Project {
   description: string;
   liveUrl: string;
   githubUrl: string;
+  storeLinks?: ProjectStoreLink[];
   isPlaceholder?: boolean;
   extraInteractivity?: boolean;
   bullets: string[];
@@ -369,6 +376,13 @@ export const STATIC_FALLBACK: ProfileData = {
         "High-speed browser extension helper for appointment.ivacbd.com featuring local-first applicant profile management, OTP splitting helper, and one-click local PDF attachment support.",
       liveUrl: "/ivac-slotfast-privacy.html",
       githubUrl: "",
+      storeLinks: [
+        {
+          label: "Edge Add-ons",
+          url: "https://microsoftedge.microsoft.com/addons/detail/ivac-slotfast/gkcaemiopidomifgpjpnhgohdfnlaaoj",
+          icon: "fab fa-edge",
+        },
+      ],
       bullets: [
         "Engineered a local-first Chrome Manifest V3 extension accelerating multi-step appointment workflows on appointment.ivacbd.com.",
         "Implemented IndexedDB storage for up to 4 PDF documents per applicant profile with JSON backup export/import.",
@@ -387,6 +401,18 @@ export const STATIC_FALLBACK: ProfileData = {
         "Automated form-filling browser extension for Bangladeshi job portals (Teletalk & BDJobs) with local applicant profiles, 300×300 photo/signature processing, and instant form fill.",
       liveUrl: "/bdjob-privacy.html",
       githubUrl: "",
+      storeLinks: [
+        {
+          label: "Edge",
+          url: "https://microsoftedge.microsoft.com/addons/detail/bdjob-autofill-pro/japebolcepglgdgleamkpkehllfnbhpk",
+          icon: "fab fa-edge",
+        },
+        {
+          label: "Firefox",
+          url: "https://addons.mozilla.org/en-US/firefox/addon/bdjob-autofill-pro",
+          icon: "fab fa-firefox-browser",
+        },
+      ],
       bullets: [
         "Built a one-click job application autofill extension supporting Teletalk and BDJobs portals.",
         "Stored applicant academic, NID, photo (300×300), and signature (300×80) profiles 100% locally via IndexedDB.",

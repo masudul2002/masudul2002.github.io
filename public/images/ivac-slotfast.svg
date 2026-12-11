@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="IVAC SlotFast Logo">
+  <defs>
+    <linearGradient id="ivacBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e3a8a"/>
+      <stop offset="55%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="ivacBolt" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="200" height="200" rx="40" fill="url(#ivacBg)"/>
+  <!-- Calendar / Slot Frame -->
+  <rect x="34" y="46" width="112" height="108" rx="16" fill="#ffffff" fill-opacity="0.96"/>
+  <path d="M34 62a16 16 0 0 1 16-16h80a16 16 0 0 1 16 16v14H34V62z" fill="#0f172a"/>
+  <!-- Calendar Rings -->
+  <rect x="56" y="34" width="12" height="24" rx="6" fill="#38bdf8"/>
+  <rect x="112" y="34" width="12" height="24" rx="6" fill="#38bdf8"/>
+  <!-- Slot Grid Cells -->
+  <rect x="48" y="90" width="22" height="18" rx="4" fill="#cbd5e1"/>
+  <rect x="78" y="90" width="22" height="18" rx="4" fill="#1d4ed8"/>
+  <rect x="108" y="90" width="22" height="18" rx="4" fill="#cbd5e1"/>
+  <rect x="48" y="116" width="22" height="18" rx="4" fill="#cbd5e1"/>
+  <rect x="78" y="116" width="22" height="18" rx="4" fill="#cbd5e1"/>
+  <rect x="108" y="116" width="22" height="18" rx="4" fill="#0284c7"/>
+  <!-- High-Contrast Speed Bolt Badge -->
+  <circle cx="146" cy="138" r="34" fill="#0f172a" stroke="#ffffff" stroke-width="5"/>
+  <path d="M150 116l-18 24h13l-3 20 19-25h-13l2-19z" fill="url(#ivacBolt)"/>
+</svg>

@@ -67,6 +67,32 @@ const PROJECT_BRANDS: Record<string, ProjectBrand> = {
     logoRing: "ring-amber-500/25",
     glowOrb: "bg-amber-500/20",
   },
+  "ivac-slotfast": {
+    borderHover: "hover:border-blue-400/80",
+    glowHover: "hover:shadow-[0_12px_32px_rgba(37,99,235,0.22)]",
+    headerGradient: "bg-gradient-to-b from-blue-600/15 via-sky-500/8 to-transparent",
+    badgeBg: "bg-blue-500/15",
+    badgeText: "text-blue-700 dark:text-blue-300",
+    badgeBorder: "border-blue-500/30",
+    titleHover: "group-hover:text-blue-600 dark:group-hover:text-blue-400",
+    accentText: "text-blue-600 dark:text-blue-400",
+    liveBtn: "text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300",
+    logoRing: "ring-blue-500/25",
+    glowOrb: "bg-blue-500/20",
+  },
+  "bd-jobs-autofill": {
+    borderHover: "hover:border-emerald-400/80",
+    glowHover: "hover:shadow-[0_12px_32px_rgba(4,120,87,0.22)]",
+    headerGradient: "bg-gradient-to-b from-emerald-600/15 via-green-500/8 to-transparent",
+    badgeBg: "bg-emerald-500/15",
+    badgeText: "text-emerald-700 dark:text-emerald-300",
+    badgeBorder: "border-emerald-500/30",
+    titleHover: "group-hover:text-emerald-600 dark:group-hover:text-emerald-400",
+    accentText: "text-emerald-600 dark:text-emerald-400",
+    liveBtn: "text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300",
+    logoRing: "ring-emerald-500/25",
+    glowOrb: "bg-emerald-500/20",
+  },
 };
 
 const DEFAULT_BRAND: ProjectBrand = {
@@ -142,6 +168,7 @@ export default function Projects({ projects }: { projects: Project[] }) {
               <i className={`${proj.fallbackIcon || "fas fa-code"} text-3xl ${brand.accentText}`}></i>
             );
 
+            const isPrivacyLink = Boolean(proj.liveUrl && proj.liveUrl.toLowerCase().includes("privacy"));
             const liveBtn =
               proj.liveUrl && proj.liveUrl !== "#" ? (
                 <a
@@ -150,7 +177,7 @@ export default function Projects({ projects }: { projects: Project[] }) {
                   rel="noopener noreferrer"
                   className={`inline-flex items-center gap-1.5 font-bold ${brand.liveBtn} transition-colors`}
                 >
-                  <span>Live Demo</span>
+                  <span>{isPrivacyLink ? "Privacy & Info" : "Live Demo"}</span>
                   <i className="fas fa-arrow-right text-[10px]"></i>
                 </a>
               ) : null;
@@ -230,8 +257,12 @@ export default function Projects({ projects }: { projects: Project[] }) {
                   <div className="flex items-center justify-between pt-3 mt-auto border-t border-glass-border text-xs">
                     {liveBtn ? liveBtn : <span />}
                     {githubBtn ? githubBtn : (
-                      <a href={proj.liveUrl || "#"} className={`text-xs font-semibold text-text ${brand.titleHover} transition-colors inline-flex items-center gap-1`}>
-                        View <i className="fas fa-arrow-right text-[10px]"></i>
+                      <a
+                        href={isPrivacyLink ? "/#contact" : proj.liveUrl || "#"}
+                        className={`text-xs font-semibold text-text ${brand.titleHover} transition-colors inline-flex items-center gap-1`}
+                      >
+                        {isPrivacyLink ? "Get Access" : "View"}{" "}
+                        <i className="fas fa-arrow-right text-[10px]"></i>
                       </a>
                     )}
                   </div>

@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import LogoutButton from "@/components/admin/LogoutButton";
 import ChangePasswordModal from "@/components/admin/ChangePasswordModal";
+import AdminNavTabs from "@/components/admin/AdminNavTabs";
 
 export const metadata = {
   robots: { index: false, follow: false },
@@ -55,19 +55,7 @@ export default async function AdminLayout({
       </header>
 
       {/* Section tabs */}
-      <nav className="pt-16 border-b border-glass-border bg-black/30">
-        <div className="max-w-6xl mx-auto px-4 flex gap-6 overflow-x-auto">
-          <Link href="/admin" className="py-3 px-1 text-sm font-semibold text-primary border-b-2 border-primary">
-            <i className="fas fa-inbox mr-1.5"></i>Messages
-          </Link>
-          <Link href="/admin/content" className="py-3 px-1 text-sm font-semibold text-gray-400 hover:text-primary transition-colors">
-            <i className="fas fa-cog mr-1.5"></i>Content (CMS)
-          </Link>
-          <Link href="/" className="py-3 px-1 text-sm font-semibold text-gray-400 hover:text-primary transition-colors">
-            <i className="fas fa-globe mr-1.5"></i>View Site
-          </Link>
-        </div>
-      </nav>
+      <AdminNavTabs />
 
       <main className="pt-6">{children}</main>
     </div>

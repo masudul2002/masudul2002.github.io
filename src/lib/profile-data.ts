@@ -357,6 +357,42 @@ export const STATIC_FALLBACK: ProfileData = {
         "Optimized front-end data fetching and state caching using React, Tailwind CSS, and TanStack Query, enhancing mobile responsiveness.",
       ],
     },
+    {
+      key: "ivac-slotfast",
+      title: "IVAC SlotFast",
+      category: "Browser Extension · IVAC Helper",
+      status: "Live",
+      image: "/images/ivac-slotfast.svg",
+      fallbackIcon: "fas fa-bolt",
+      techStack: ["Manifest V3", "JavaScript", "IndexedDB", "Firebase", "Chrome API"],
+      description:
+        "High-speed browser extension helper for appointment.ivacbd.com featuring local-first applicant profile management, OTP splitting helper, and one-click local PDF attachment support.",
+      liveUrl: "/ivac-slotfast-privacy.html",
+      githubUrl: "",
+      bullets: [
+        "Engineered a local-first Chrome Manifest V3 extension accelerating multi-step appointment workflows on appointment.ivacbd.com.",
+        "Implemented IndexedDB storage for up to 4 PDF documents per applicant profile with JSON backup export/import.",
+        "Built intelligent OTP splitting, debugger-backed fallback input dispatch, and Firebase license/device verification.",
+      ],
+    },
+    {
+      key: "bd-jobs-autofill",
+      title: "BD Jobs Autofill",
+      category: "Browser Extension · Career Automation",
+      status: "Live",
+      image: "/images/bd-jobs-autofill.svg",
+      fallbackIcon: "fas fa-file-signature",
+      techStack: ["Manifest V3", "JavaScript", "IndexedDB", "Firebase", "AutoFill"],
+      description:
+        "Automated form-filling browser extension for Bangladeshi job portals (Teletalk & BDJobs) with local applicant profiles, 300×300 photo/signature processing, and instant form fill.",
+      liveUrl: "/bdjob-privacy.html",
+      githubUrl: "",
+      bullets: [
+        "Built a one-click job application autofill extension supporting Teletalk and BDJobs portals.",
+        "Stored applicant academic, NID, photo (300×300), and signature (300×80) profiles 100% locally via IndexedDB.",
+        "Integrated Google OAuth / Firebase Authentication for lightweight account and usage credit management.",
+      ],
+    },
   ],
 
   activities: [

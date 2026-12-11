@@ -301,3 +301,74 @@ BEGIN
         END IF;
     END LOOP;
 END $$;
+
+-- ------------------------------------------------------------
+-- 6. IVAC SlotFast Admin Control Center tables
+--    Strictly admin-only RLS (authenticated only; no anon access)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.ivac_users (
+    id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    uid                     text UNIQUE NOT NULL,
+    name                    text NOT NULL DEFAULT '',
+    email                   text NOT NULL DEFAULT '',
+    phone                   text NOT NULL DEFAULT '',
+    role                    text NOT NULL DEFAULT 'user',
+    status                  text NOT NULL DEFAULT 'pending',
+    plan                    text NOT NULL DEFAULT 'free',
+    subscription_expires_at timestamptz NULL,
+    device_id               text NOT NULL DEFAULT '',
+    device_name             text NOT NULL DEFAULT '',
+    extension_version       text NOT NULL DEFAULT '',
+    last_active_at          timestamptz NULL,
+    notes                   text NOT NULL DEFAULT '',
+    created_at              timestamptz NOT NULL DEFAULT now(),
+    updated_at              timestamptz NOT NULL DEFAULT now(),
+    updated_by              uuid REFERENCES auth.users(id)
+);
+
+CREATE TABLE IF NOT EXISTS public.ivac_config (
+    id                    text PRIMARY KEY DEFAULT 'global',
+    service_status        text NOT NULL DEFAULT 'operational',
+    announcement_enabled  boolean NOT NULL DEFAULT false,
+    announcement_title    text NOT NULL DEFAULT '',
+    announcement_message  text NOT NULL DEFAULT '',
+    announcement_type     text NOT NULL DEFAULT 'info',
+    latest_version        text NOT NULL DEFAULT '1.0.0',
+    min_supported_version text NOT NULL DEFAULT '1.0.0',
+    update_url            text NOT NULL DEFAULT 'https://www.masudulhasan.me/ivac-slotfast-privacy.html',
+    updated_at            timestamptz NOT NULL DEFAULT now(),
+    updated_by            uuid REFERENCES auth.users(id)
+);
+
+CREATE INDEX IF NOT EXISTS ivac_users_status_idx  ON public.ivac_users (status);
+CREATE INDEX IF NOT EXISTS ivac_users_email_idx   ON public.ivac_users (email);
+CREATE INDEX IF NOT EXISTS ivac_users_expires_idx ON public.ivac_users (subscription_expires_at);
+CREATE INDEX IF NOT EXISTS ivac_users_created_idx ON public.ivac_users (created_at DESC);
+
+ALTER TABLE public.ivac_users  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ivac_config ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "auth_full_crud" ON public.ivac_users;
+CREATE POLICY "auth_full_crud" ON public.ivac_users
+    FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "auth_full_crud" ON public.ivac_config;
+CREATE POLICY "auth_full_crud" ON public.ivac_config
+    FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+DO $$
+DECLARE t text;
+BEGIN
+    FOREACH t IN ARRAY ARRAY['ivac_users', 'ivac_config']
+    LOOP
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_trigger WHERE tgname = 'set_updated_at' AND tgrelid = ('public.' || t)::regclass
+        ) THEN
+            EXECUTE format('CREATE TRIGGER set_updated_at BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.set_updated_at()', t);
+        END IF;
+    END LOOP;
+END $$;
+
+INSERT INTO public.ivac_config (id, service_status, announcement_enabled, announcement_title, announcement_message, announcement_type, latest_version, min_supported_version, update_url)
+VALUES ('global', 'operational', false, '', '', 'info', '1.0.0', '1.0.0', 'https://www.masudulhasan.me/ivac-slotfast-privacy.html')
+ON CONFLICT (id) DO NOTHING;

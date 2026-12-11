@@ -64,6 +64,72 @@ export interface ProjectStoreLink {
   icon?: string;
 }
 
+export function inferStoreLinkIcon(label: string, url: string): string {
+  const hay = `${label} ${url}`.toLowerCase();
+  if (hay.includes("microsoftedge") || hay.includes("edge")) return "fab fa-edge";
+  if (hay.includes("mozilla") || hay.includes("firefox")) return "fab fa-firefox-browser";
+  if (hay.includes("chromewebstore") || hay.includes("chrome")) return "fab fa-chrome";
+  if (hay.includes("github.com") || hay.includes("github")) return "fab fa-github";
+  return "fas fa-download";
+}
+
+export function inferStoreLinkLabel(url: string): string {
+  const lower = url.toLowerCase();
+  if (lower.includes("microsoftedge")) return "Edge Add-ons";
+  if (lower.includes("addons.mozilla.org") || lower.includes("firefox")) return "Firefox Add-ons";
+  if (lower.includes("chromewebstore")) return "Chrome Web Store";
+  return "Install";
+}
+
+/**
+ * Strictly sanitize store_links from DB/CMS so corrupted values (such as
+ * `["[object Object]"]`) never overwrite or break rendered store hyperlinks.
+ */
+export function normalizeProjectStoreLinks(raw: unknown): ProjectStoreLink[] {
+  let list: unknown = raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    try {
+      list = JSON.parse(trimmed);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+
+  const out: ProjectStoreLink[] = [];
+  const seenUrls = new Set<string>();
+
+  for (const item of list) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    const url = typeof rec.url === "string" ? rec.url.trim() : "";
+    if (!url || url === "#" || url.includes("[object Object]")) continue;
+    if (!/^(https?:\/\/|\/)/i.test(url)) continue;
+    if (seenUrls.has(url)) continue;
+    seenUrls.add(url);
+
+    const rawLabel = typeof rec.label === "string" ? rec.label.trim() : "";
+    const label = rawLabel || inferStoreLinkLabel(url);
+    const rawIcon = typeof rec.icon === "string" ? rec.icon.trim() : "";
+    const icon = rawIcon || inferStoreLinkIcon(label, url);
+
+    out.push({ label, url, icon });
+  }
+
+  return out;
+}
+
+export function sanitizePublicImageUrl(raw: string | null | undefined, fallback = ""): string {
+  const trimmed = String(raw ?? "").trim();
+  if (!trimmed) return fallback;
+  if (/^(chrome-extension|moz-extension|edge|file):\/\//i.test(trimmed)) {
+    return fallback;
+  }
+  return trimmed;
+}
+
 export interface Project {
   key: string;
   title: string;
@@ -391,10 +457,10 @@ export const STATIC_FALLBACK: ProfileData = {
     },
     {
       key: "bd-jobs-autofill",
-      title: "BD Jobs Autofill",
+      title: "BDJob AutoFill Pro",
       category: "Browser Extension · Career Automation",
       status: "Live",
-      image: "/images/bd-jobs-autofill.svg",
+      image: "/images/bdjob-autofill-pro.png",
       fallbackIcon: "fas fa-file-signature",
       techStack: ["Manifest V3", "JavaScript", "IndexedDB", "Firebase", "AutoFill"],
       description:
@@ -403,12 +469,12 @@ export const STATIC_FALLBACK: ProfileData = {
       githubUrl: "",
       storeLinks: [
         {
-          label: "Edge",
+          label: "Edge Add-ons",
           url: "https://microsoftedge.microsoft.com/addons/detail/bdjob-autofill-pro/japebolcepglgdgleamkpkehllfnbhpk",
           icon: "fab fa-edge",
         },
         {
-          label: "Firefox",
+          label: "Firefox Add-ons",
           url: "https://addons.mozilla.org/en-US/firefox/addon/bdjob-autofill-pro",
           icon: "fab fa-firefox-browser",
         },

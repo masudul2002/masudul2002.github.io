@@ -5,6 +5,20 @@ import { useRouter } from "next/navigation";
 import { supabaseClient } from "@/lib/supabase/client";
 import { revalidatePublicSite } from "@/app/actions/revalidate";
 import type { CmsEntity } from "@/lib/cms";
+import {
+  inferStoreLinkIcon,
+  normalizeProjectStoreLinks,
+  STATIC_FALLBACK,
+  type ProjectStoreLink,
+} from "@/lib/profile-data";
+
+const STORE_ICON_OPTIONS = [
+  { value: "fab fa-edge", label: "Microsoft Edge" },
+  { value: "fab fa-firefox-browser", label: "Mozilla Firefox" },
+  { value: "fab fa-chrome", label: "Google Chrome" },
+  { value: "fab fa-github", label: "GitHub Releases" },
+  { value: "fas fa-download", label: "Generic Download" },
+] as const;
 
 interface Row {
   id: string;
@@ -60,11 +74,13 @@ export default function CmsEditor({
   const [editing, setEditing] = useState<Row | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [storeLinksDraft, setStoreLinksDraft] = useState<ProjectStoreLink[]>([]);
   const [busy, setBusy] = useState(false);
 
   function startCreate() {
     setEditing(null);
     setIsCreating(true);
+    setStoreLinksDraft([]);
     const d: Record<string, string> = {};
     for (const f of cms.fields) {
       if (f.name === "is_active") d[f.name] = "true";
@@ -84,14 +100,41 @@ export default function CmsEditor({
     for (const f of cms.fields) {
       const v = row[f.name];
       if (f.type === "json") {
-        d[f.name] = Array.isArray(v)
-          ? v.join(", ")
-          : typeof v === "object" && v !== null
-          ? JSON.stringify(v)
-          : String(v ?? "");
+        if (Array.isArray(v)) {
+          const allPrimitives = v.every(
+            (item) =>
+              typeof item === "string" ||
+              typeof item === "number" ||
+              typeof item === "boolean"
+          );
+          d[f.name] = allPrimitives ? v.join(", ") : JSON.stringify(v, null, 2);
+        } else if (typeof v === "object" && v !== null) {
+          d[f.name] = JSON.stringify(v, null, 2);
+        } else {
+          d[f.name] = String(v ?? "");
+        }
       } else {
         d[f.name] = v === undefined || v === null ? "" : String(v);
       }
+    }
+    if (cms.key === "projects") {
+      const parsedLinks = normalizeProjectStoreLinks(row.store_links);
+      if (parsedLinks.length > 0) {
+        setStoreLinksDraft(parsedLinks);
+      } else {
+        const hadCorruptedLinks =
+          Array.isArray(row.store_links) && row.store_links.length > 0;
+        const fallbackProj = STATIC_FALLBACK.projects.find(
+          (p) => p.key === String(row.key ?? "")
+        );
+        setStoreLinksDraft(
+          hadCorruptedLinks && fallbackProj?.storeLinks
+            ? [...fallbackProj.storeLinks]
+            : []
+        );
+      }
+    } else {
+      setStoreLinksDraft([]);
     }
     // If editing profile: parse CP handles from tagline JSON
     if (cms.key === "profile") {
@@ -119,6 +162,7 @@ export default function CmsEditor({
     setEditing(null);
     setIsCreating(false);
     setDraft({});
+    setStoreLinksDraft([]);
   }
 
   async function saveRow() {
@@ -127,6 +171,7 @@ export default function CmsEditor({
 
     const payload: Record<string, unknown> = {};
     for (const f of cms.fields) {
+      if (cms.key === "projects" && f.name === "store_links") continue;
       const raw = draft[f.name] ?? "";
       if (f.type === "checkbox") {
         payload[f.name] = raw === "true";
@@ -156,6 +201,11 @@ export default function CmsEditor({
       } else {
         payload[f.name] = raw;
       }
+    }
+
+    // Structured non-destructive store_links serialization for Projects
+    if (cms.key === "projects") {
+      payload.store_links = normalizeProjectStoreLinks(storeLinksDraft);
     }
 
     // Special handling for profile CP handles
@@ -284,6 +334,7 @@ export default function CmsEditor({
           <div className="grid md:grid-cols-2 gap-4">
             {cms.fields.map((f) => {
               if (cms.key === "profile" && f.name === "tagline") return null;
+              if (cms.key === "projects" && f.name === "store_links") return null;
               const val = draft[f.name] ?? "";
               if (f.type === "checkbox") {
                 return (
@@ -375,8 +426,15 @@ export default function CmsEditor({
                     }
                   />
 
+                  {/* Warning if browser-local extension image URL is pasted */}
+                  {isImage && /^(chrome-extension|moz-extension|file):\/\//i.test(val.trim()) && (
+                    <div className="mt-1.5 rounded-md border ivac-badge-pending px-2.5 py-1.5 text-[11px]">
+                      Browser-local URLs (<code className="font-mono">chrome-extension://</code>) do not load for public visitors. Use a path under <code className="font-mono">/images/...</code> or a public <code className="font-mono">https://</code> image URL.
+                    </div>
+                  )}
+
                   {/* Image Preview for image/logo fields or URL icons */}
-                  {isImage && val && (
+                  {isImage && val && !/^(chrome-extension|moz-extension|file):\/\//i.test(val.trim()) && (
                     <div className="mt-2 flex items-center gap-3 p-2.5 bg-black/5 dark:bg-black/40 rounded-lg border border-glass-border">
                       <div className="w-10 h-10 rounded-lg bg-white p-1 flex items-center justify-center shadow-xs border border-glass-border flex-shrink-0">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -413,6 +471,175 @@ export default function CmsEditor({
                 </div>
               );
             })}
+
+            {/* Structured Store / Install Links editor for Projects (prevents JSON corruption) */}
+            {cms.key === "projects" && (
+              <div className="md:col-span-2 border-t border-glass-border pt-4 mt-2 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-primary">
+                      Store / Download Links (Edge, Firefox, Chrome)
+                    </h3>
+                    <p className="text-[11px] text-text-muted mt-0.5">
+                      Preserved safely whenever you edit title, image, or other fields.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStoreLinksDraft((prev) => [
+                          ...prev,
+                          { label: "Edge Add-ons", url: "", icon: "fab fa-edge" },
+                        ])
+                      }
+                      className="px-2.5 py-1 rounded-md text-xs font-semibold border border-glass-border bg-white/5 text-text hover:border-primary/60 hover:text-primary transition-colors cursor-pointer"
+                    >
+                      <i className="fab fa-edge mr-1"></i> + Edge
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStoreLinksDraft((prev) => [
+                          ...prev,
+                          {
+                            label: "Firefox Add-ons",
+                            url: "",
+                            icon: "fab fa-firefox-browser",
+                          },
+                        ])
+                      }
+                      className="px-2.5 py-1 rounded-md text-xs font-semibold border border-glass-border bg-white/5 text-text hover:border-primary/60 hover:text-primary transition-colors cursor-pointer"
+                    >
+                      <i className="fab fa-firefox-browser mr-1"></i> + Firefox
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStoreLinksDraft((prev) => [
+                          ...prev,
+                          { label: "", url: "", icon: "fas fa-download" },
+                        ])
+                      }
+                      className="px-2.5 py-1 rounded-md text-xs font-semibold border border-glass-border bg-white/5 text-text hover:border-primary/60 hover:text-primary transition-colors cursor-pointer"
+                    >
+                      + Custom Link
+                    </button>
+                  </div>
+                </div>
+
+                {storeLinksDraft.length === 0 ? (
+                  <div className="rounded-lg border border-glass-border bg-black/5 dark:bg-white/5 px-3 py-2.5 text-xs text-text-muted">
+                    No store links configured for this project. Use the buttons above to add Edge, Firefox, or custom download links.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {storeLinksDraft.map((link, idx) => (
+                      <div
+                        key={idx}
+                        className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end rounded-lg border border-glass-border bg-black/5 dark:bg-white/5 p-3"
+                      >
+                        <div className="md:col-span-3 space-y-1">
+                          <label className="text-[11px] font-semibold text-text-muted">
+                            Button Label
+                          </label>
+                          <input
+                            type="text"
+                            value={link.label}
+                            onChange={(e) => {
+                              const nextLabel = e.target.value;
+                              setStoreLinksDraft((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, label: nextLabel } : item
+                                )
+                              );
+                            }}
+                            placeholder="e.g. Edge Add-ons"
+                            className={`${inputCls} text-xs`}
+                          />
+                        </div>
+
+                        <div className="md:col-span-5 space-y-1">
+                          <label className="text-[11px] font-semibold text-text-muted">
+                            Store URL (https://)
+                          </label>
+                          <input
+                            type="url"
+                            value={link.url}
+                            onChange={(e) => {
+                              const nextUrl = e.target.value;
+                              setStoreLinksDraft((prev) =>
+                                prev.map((item, i) => {
+                                  if (i !== idx) return item;
+                                  const autoIcon = inferStoreLinkIcon(
+                                    item.label,
+                                    nextUrl
+                                  );
+                                  return {
+                                    ...item,
+                                    url: nextUrl,
+                                    icon:
+                                      !item.icon ||
+                                      item.icon === "fas fa-download"
+                                        ? autoIcon
+                                        : item.icon,
+                                  };
+                                })
+                              );
+                            }}
+                            placeholder="https://microsoftedge.microsoft.com/addons/..."
+                            className={`${inputCls} text-xs font-mono`}
+                          />
+                        </div>
+
+                        <div className="md:col-span-3 space-y-1">
+                          <label className="text-[11px] font-semibold text-text-muted">
+                            Store Icon
+                          </label>
+                          <select
+                            value={link.icon || "fas fa-download"}
+                            onChange={(e) => {
+                              const nextIcon = e.target.value;
+                              setStoreLinksDraft((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, icon: nextIcon } : item
+                                )
+                              );
+                            }}
+                            className={`${inputCls} text-xs`}
+                          >
+                            {STORE_ICON_OPTIONS.map((opt) => (
+                              <option
+                                key={opt.value}
+                                value={opt.value}
+                                className="bg-bg text-text"
+                              >
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="md:col-span-1 flex justify-end">
+                          <button
+                            type="button"
+                            title="Remove store link"
+                            onClick={() =>
+                              setStoreLinksDraft((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                            className="h-9 w-full md:w-9 rounded-lg border ivac-badge-suspended text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Profile CP Handles */}
             {cms.key === "profile" && (
@@ -492,7 +719,15 @@ export default function CmsEditor({
               return (
                 <tr key={r.id} className="border-t border-glass-border hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
                   <td className="px-4 py-3 text-text font-medium">
-                    {title}
+                    <span>{title}</span>
+                    {cms.key === "projects" && (() => {
+                      const validLinks = normalizeProjectStoreLinks(r.store_links);
+                      return validLinks.length > 0 ? (
+                        <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ivac-badge-trial">
+                          {`${validLinks.length} store ${validLinks.length === 1 ? "link" : "links"}`}
+                        </span>
+                      ) : null;
+                    })()}
                     {!active && <span className="ml-2 text-[10px] text-text-muted uppercase">(hidden)</span>}
                   </td>
                   <td className="px-4 py-3 hidden md:table-cell">

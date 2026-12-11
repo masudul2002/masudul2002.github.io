@@ -1,5 +1,10 @@
 import { supabaseClient } from "@/lib/supabase/client";
-import { STATIC_FALLBACK, type ProfileData } from "@/lib/profile-data";
+import {
+  normalizeProjectStoreLinks,
+  sanitizePublicImageUrl,
+  STATIC_FALLBACK,
+  type ProfileData,
+} from "@/lib/profile-data";
 
 // Fetch all CMS content from Supabase, falling back to the static
 // content (profile-data.ts) per-table if the DB is unreachable or
@@ -171,21 +176,28 @@ export async function getProfileData(): Promise<ProfileData> {
             store_links?: { label: string; url: string; icon?: string }[];
             is_placeholder: boolean;
             bullets: string[];
-          }[]).map((p) => ({
-            key: p.key,
-            title: p.title,
-            category: p.category,
-            status: p.status,
-            image: p.image_url,
-            fallbackIcon: p.fallback_icon,
-            techStack: p.tech_stack ?? [],
-            description: p.description,
-            liveUrl: p.live_url,
-            githubUrl: p.github_url,
-            storeLinks: Array.isArray(p.store_links) ? p.store_links : [],
-            isPlaceholder: p.is_placeholder ?? false,
-            bullets: p.bullets ?? [],
-          }))
+          }[]).map((p) => {
+            const fallbackProj = fallback.projects.find((fp) => fp.key === p.key);
+            const normalizedStoreLinks = normalizeProjectStoreLinks(p.store_links);
+            return {
+              key: p.key,
+              title: p.title,
+              category: p.category,
+              status: p.status,
+              image: sanitizePublicImageUrl(p.image_url, fallbackProj?.image ?? ""),
+              fallbackIcon: p.fallback_icon,
+              techStack: p.tech_stack ?? [],
+              description: p.description,
+              liveUrl: p.live_url,
+              githubUrl: p.github_url,
+              storeLinks:
+                normalizedStoreLinks.length > 0
+                  ? normalizedStoreLinks
+                  : (fallbackProj?.storeLinks ?? []),
+              isPlaceholder: p.is_placeholder ?? false,
+              bullets: p.bullets ?? [],
+            };
+          })
         : fallback.projects,
       activities: (actRes.data as { activity: string }[])?.length
         ? (actRes.data as { activity: string }[]).map((a) => a.activity)

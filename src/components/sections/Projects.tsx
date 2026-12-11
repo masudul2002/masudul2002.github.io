@@ -1,4 +1,8 @@
-import type { Project, ProjectStoreLink } from "@/lib/profile-data";
+import {
+  normalizeProjectStoreLinks,
+  type Project,
+  type ProjectStoreLink,
+} from "@/lib/profile-data";
 
 const DEFAULT_EXTENSION_STORE_LINKS: Record<string, readonly ProjectStoreLink[]> = {
   "ivac-slotfast": [
@@ -10,12 +14,12 @@ const DEFAULT_EXTENSION_STORE_LINKS: Record<string, readonly ProjectStoreLink[]>
   ],
   "bd-jobs-autofill": [
     {
-      label: "Edge",
+      label: "Edge Add-ons",
       url: "https://microsoftedge.microsoft.com/addons/detail/bdjob-autofill-pro/japebolcepglgdgleamkpkehllfnbhpk",
       icon: "fab fa-edge",
     },
     {
-      label: "Firefox",
+      label: "Firefox Add-ons",
       url: "https://addons.mozilla.org/en-US/firefox/addon/bdjob-autofill-pro",
       icon: "fab fa-firefox-browser",
     },
@@ -217,9 +221,10 @@ export default function Projects({ projects }: { projects: Project[] }) {
                 </a>
               ) : null;
 
+            const validStoreLinks = normalizeProjectStoreLinks(proj.storeLinks);
             const resolvedStoreLinks: readonly ProjectStoreLink[] =
-              proj.storeLinks && proj.storeLinks.length > 0
-                ? proj.storeLinks
+              validStoreLinks.length > 0
+                ? validStoreLinks
                 : DEFAULT_EXTENSION_STORE_LINKS[proj.key] ?? [];
 
             const isMango = proj.key === "mangostar";
@@ -283,17 +288,19 @@ export default function Projects({ projects }: { projects: Project[] }) {
                   {/* Action Links */}
                   {resolvedStoreLinks.length > 0 ? (
                     <div className="pt-3 mt-auto border-t border-glass-border space-y-2 text-xs">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         {resolvedStoreLinks.map((store) => (
                           <a
                             key={store.url}
                             href={store.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-semibold transition-opacity hover:opacity-85 ${brand.badgeBorder} ${brand.badgeBg} ${brand.badgeText}`}
+                            title={`Install on ${store.label}`}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-semibold whitespace-nowrap transition-opacity hover:opacity-85 ${brand.badgeBorder} ${brand.badgeBg} ${brand.badgeText}`}
                           >
-                            <i className={`${store.icon || "fas fa-download"} text-[11px]`}></i>
+                            <i className={`${store.icon || "fas fa-download"} text-xs`} aria-hidden="true"></i>
                             <span>{store.label}</span>
+                            <i className="fas fa-external-link-alt text-[9px] opacity-70" aria-hidden="true"></i>
                           </a>
                         ))}
                       </div>

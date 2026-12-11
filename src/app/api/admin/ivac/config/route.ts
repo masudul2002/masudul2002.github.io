@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
-  fetchIvacDashboard,
+  adminSaveAppConfig,
+  fetchIvacAdminDashboard,
   getAuthenticatedAdminContext,
-  updateIvacConfig,
 } from "@/lib/ivac/service";
-import { formatZodError, updateIvacConfigSchema } from "@/lib/ivac/types";
+import { formatZodError, saveAppConfigSchema } from "@/lib/ivac/types";
 
 export const dynamic = "force-dynamic";
 
@@ -18,14 +18,17 @@ export async function GET() {
       );
     }
 
-    const dashboard = await fetchIvacDashboard(auth.supabase);
+    const dashboard = await fetchIvacAdminDashboard(auth.supabase);
     return NextResponse.json({
+      ok: true,
       provider: dashboard.provider,
       providerLabel: dashboard.providerLabel,
-      config: dashboard.config,
+      projectId: dashboard.projectId,
+      appConfig: dashboard.appConfig,
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to load config.";
+    const message =
+      err instanceof Error ? err.message : "Failed to load app config.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
@@ -41,7 +44,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     const body: unknown = await request.json().catch(() => null);
-    const parsed = updateIvacConfigSchema.safeParse(body);
+    const parsed = saveAppConfigSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: formatZodError(parsed.error) },
@@ -49,14 +52,16 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const config = await updateIvacConfig(
+    const result = await adminSaveAppConfig(
       auth.supabase,
-      auth.adminUserId,
+      auth.adminEmail,
       parsed.data
     );
-    return NextResponse.json({ config });
+    return NextResponse.json({ ok: true, ...result });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to save config.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    const message =
+      err instanceof Error ? err.message : "Failed to save app config.";
+    const status = message.includes("https://") ? 400 : 500;
+    return NextResponse.json({ error: message }, { status });
   }
 }

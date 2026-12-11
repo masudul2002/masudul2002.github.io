@@ -1,223 +1,62 @@
-import crypto from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
-  firebaseDeleteTrx,
-  firebaseDeleteUser,
-  firebaseGetConfig,
-  firebaseGetTrx,
-  firebaseGetUser,
-  firebaseListTrx,
-  firebaseListUsers,
-  firebaseSaveConfig,
-  firebaseUpsertTrx,
-  firebaseUpsertUser,
-  getFirebaseEnvConfig,
-  normalizeBoundDevices,
-  normalizePlanOffers,
+  firestoreAdminBindUserDevice,
+  firestoreAdminCreatePackage,
+  firestoreAdminDeletePackage,
+  firestoreAdminGetAppConfig,
+  firestoreAdminListPackages,
+  firestoreAdminListPaymentRequests,
+  firestoreAdminListUserDevices,
+  firestoreAdminListUsers,
+  firestoreAdminReviewPaymentRequest,
+  firestoreAdminSaveAppConfig,
+  firestoreAdminSetDeviceRevoked,
+  firestoreAdminUpdateUserLicense,
+  getFirestoreServiceAccountConfig,
 } from "./firebase-rest";
 import {
-  computeExtendedExpiry,
-  computeIvacStats,
-  DEFAULT_IVAC_CONFIG,
-  DEFAULT_IVAC_PLANS,
-  isLifetimePlan,
-  IVAC_ANNOUNCEMENT_TYPES,
-  IVAC_SERVICE_STATUSES,
-  IVAC_TRX_STATUSES,
-  IVAC_USER_ROLES,
-  IVAC_USER_STATUSES,
-  type CreateIvacTrxInput,
-  type CreateIvacUserInput,
-  type IvacAnnouncementType,
+  computeAdminKpis,
+  DEFAULT_APP_CONFIG,
+  DEFAULT_CHECKOUT_URL,
+  DEFAULT_FIREBASE_PROJECT_ID,
+  MAIN_ADMIN_EMAIL,
+  normalizeOptionalHttpsUrl,
+  normalizePlanType,
+  normalizeUserStatus,
+  SUBSCRIPTION_PLANS,
+  SUPPORT_LINKS,
+  type CreatePackageInput,
+  type IvacAdminDashboardData,
+  type IvacAppConfig,
   type IvacBackendProvider,
-  type IvacBoundDevice,
-  type IvacDashboardPayload,
-  type IvacGlobalConfig,
-  type IvacServiceStatus,
-  type IvacTrxRequest,
-  type IvacTrxStatus,
+  type IvacDevice,
+  type IvacPackage,
+  type IvacPaymentRequest,
   type IvacUser,
-  type IvacUserRole,
-  type IvacUserStatus,
-  type ReviewIvacTrxInput,
-  type UpdateIvacConfigInput,
-  type UpdateIvacUserInput,
+  type ReviewPaymentRequestInput,
+  type SaveAppConfigInput,
+  type UpdateUserLicenseInput,
 } from "./types";
-
-interface SupabaseIvacUserRow {
-  id: string;
-  uid: string;
-  name: string;
-  email: string;
-  phone: string;
-  role: string;
-  status: string;
-  plan: string;
-  subscription_expires_at: string | null;
-  max_devices?: number | null;
-  devices?: unknown;
-  device_id: string;
-  device_name: string;
-  extension_version: string;
-  last_active_at: string | null;
-  notes: string;
-  rejection_reason?: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-}
-
-interface SupabaseIvacTrxRow {
-  id: string;
-  trx_id: string;
-  user_id: string;
-  user_uid: string;
-  user_email: string;
-  user_name: string;
-  sender_phone: string;
-  payment_method: string;
-  amount_bdt: number;
-  plan_code: string;
-  plan_label: string;
-  duration_days: number;
-  extra_devices: number;
-  status: string;
-  notes: string;
-  rejection_reason: string;
-  reviewed_by: string;
-  reviewed_at: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-}
-
-interface SupabaseIvacConfigRow {
-  id: string;
-  service_status: string;
-  announcement_enabled: boolean;
-  announcement_title: string;
-  announcement_message: string;
-  announcement_type: string;
-  latest_version: string;
-  min_supported_version: string;
-  update_url: string;
-  plans?: unknown;
-  extra_device_price_bdt?: number | null;
-  extra_device_label?: string | null;
-  updated_at: string | null;
-}
-
-function mapSupabaseUser(row: SupabaseIvacUserRow): IvacUser {
-  const status: IvacUserStatus = (IVAC_USER_STATUSES as readonly string[]).includes(row.status)
-    ? (row.status as IvacUserStatus)
-    : "pending";
-  const role: IvacUserRole = (IVAC_USER_ROLES as readonly string[]).includes(row.role)
-    ? (row.role as IvacUserRole)
-    : "user";
-
-  const devices = normalizeBoundDevices(
-    row.devices,
-    row.device_id,
-    row.device_name,
-    row.extension_version,
-    row.last_active_at
-  );
-
-  return {
-    id: row.id,
-    uid: row.uid,
-    name: row.name,
-    email: row.email,
-    phone: row.phone,
-    role,
-    status,
-    plan: row.plan || "free",
-    subscriptionExpiresAt: row.subscription_expires_at,
-    maxDevices: Math.max(1, row.max_devices ?? 1),
-    devices,
-    deviceId: row.device_id || devices[0]?.id || "",
-    deviceName: row.device_name || devices[0]?.name || "",
-    extensionVersion: row.extension_version,
-    lastActiveAt: row.last_active_at,
-    notes: row.notes,
-    rejectionReason: row.rejection_reason ?? "",
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
-
-function mapSupabaseTrx(row: SupabaseIvacTrxRow): IvacTrxRequest {
-  const status: IvacTrxStatus = (IVAC_TRX_STATUSES as readonly string[]).includes(row.status)
-    ? (row.status as IvacTrxStatus)
-    : "pending";
-  return {
-    id: row.id,
-    trxId: row.trx_id,
-    userId: row.user_id,
-    userUid: row.user_uid,
-    userEmail: row.user_email,
-    userName: row.user_name,
-    senderPhone: row.sender_phone,
-    paymentMethod: row.payment_method,
-    amountBdt: row.amount_bdt ?? 0,
-    planCode: row.plan_code,
-    planLabel: row.plan_label,
-    durationDays: row.duration_days ?? 30,
-    extraDevices: row.extra_devices ?? 0,
-    status,
-    notes: row.notes ?? "",
-    rejectionReason: row.rejection_reason ?? "",
-    reviewedBy: row.reviewed_by ?? "",
-    reviewedAt: row.reviewed_at,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
-
-function mapSupabaseConfig(row: SupabaseIvacConfigRow | null): IvacGlobalConfig {
-  if (!row) return { ...DEFAULT_IVAC_CONFIG, plans: [...DEFAULT_IVAC_PLANS] };
-  const serviceStatus: IvacServiceStatus = (
-    IVAC_SERVICE_STATUSES as readonly string[]
-  ).includes(row.service_status)
-    ? (row.service_status as IvacServiceStatus)
-    : "operational";
-  const announcementType: IvacAnnouncementType = (
-    IVAC_ANNOUNCEMENT_TYPES as readonly string[]
-  ).includes(row.announcement_type)
-    ? (row.announcement_type as IvacAnnouncementType)
-    : "info";
-
-  const extraDevicePriceBdt = Math.max(0, row.extra_device_price_bdt ?? 1000);
-  const extraDeviceLabel =
-    row.extra_device_label?.trim() || `+1 Dev (+${extraDevicePriceBdt} BDT)`;
-
-  return {
-    id: row.id || "global",
-    serviceStatus,
-    announcementEnabled: Boolean(row.announcement_enabled),
-    announcementTitle: row.announcement_title ?? "",
-    announcementMessage: row.announcement_message ?? "",
-    announcementType,
-    latestVersion: row.latest_version || "1.0.0",
-    minSupportedVersion: row.min_supported_version || "1.0.0",
-    updateUrl: row.update_url ?? DEFAULT_IVAC_CONFIG.updateUrl,
-    plans: normalizePlanOffers(row.plans),
-    extraDevicePriceBdt,
-    extraDeviceLabel,
-    updatedAt: row.updated_at,
-  };
-}
 
 export function getActiveIvacProvider(): {
   provider: IvacBackendProvider;
   label: string;
+  projectId: string;
 } {
-  const fb = getFirebaseEnvConfig();
-  if (!fb) {
-    return { provider: "supabase", label: "Supabase Postgres" };
+  const fb = getFirestoreServiceAccountConfig();
+  if (fb) {
+    return {
+      provider: "firebase-firestore",
+      label: `Firebase Firestore (${fb.projectId})`,
+      projectId: fb.projectId,
+    };
   }
-  return fb.provider === "firebase-rtdb"
-    ? { provider: "firebase-rtdb", label: "Firebase Realtime Database" }
-    : { provider: "firebase-firestore", label: "Firebase Firestore" };
+  return {
+    provider: "supabase-fallback",
+    label: "Supabase Fallback (Add Firebase Service Account env vars for live ivac-slotfast Firestore)",
+    projectId: DEFAULT_FIREBASE_PROJECT_ID,
+  };
 }
 
 export async function getAuthenticatedAdminContext(): Promise<{
@@ -233,572 +72,555 @@ export async function getAuthenticatedAdminContext(): Promise<{
   return {
     supabase,
     adminUserId: user.id,
-    adminEmail: user.email ?? "",
+    adminEmail: user.email ?? MAIN_ADMIN_EMAIL,
   };
 }
 
-export async function fetchIvacDashboard(
+// ---------------------------------------------------------------------------
+// Supabase Fallback Mappers (used ONLY when Firebase Admin env vars are absent)
+// ---------------------------------------------------------------------------
+interface SbUserRow {
+  id: string;
+  uid: string;
+  name: string;
+  email: string;
+  role: string;
+  status: string;
+  plan: string;
+  subscription_expires_at: string | null;
+  max_devices?: number | null;
+  devices?: unknown;
+  notes?: string;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+interface SbTrxRow {
+  id: string;
+  trx_id: string;
+  user_uid: string;
+  user_email: string;
+  user_name: string;
+  sender_phone: string;
+  payment_method: string;
+  amount_bdt: number;
+  plan_code: string;
+  plan_label: string;
+  status: string;
+  notes: string;
+  rejection_reason: string;
+  reviewed_by: string;
+  reviewed_at: string | null;
+  created_at: string | null;
+}
+
+interface SbConfigRow {
+  id: string;
+  announcement_enabled: boolean;
+  announcement_title: string;
+  announcement_message: string;
+  announcement_type: string;
+  update_url: string;
+  plans?: unknown;
+  updated_at: string | null;
+}
+
+function parseSbDevices(raw: unknown): IvacDevice[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((d): d is Record<string, unknown> => Boolean(d && typeof d === "object"))
+    .map((d) => ({
+      deviceId: String(d.deviceId ?? d.id ?? ""),
+      active: d.active !== false && d.revoked !== true,
+      revoked: d.revoked === true || d.active === false,
+      reason: String(d.reason ?? ""),
+      extensionVersion: String(d.extensionVersion ?? ""),
+      userAgent: String(d.userAgent ?? ""),
+      boundBy: String(d.boundBy ?? ""),
+      createdAt: typeof d.createdAt === "string" ? d.createdAt : null,
+      lastSeenAt: typeof d.lastSeenAt === "string" ? d.lastSeenAt : null,
+      updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : null,
+    }))
+    .filter((d) => d.deviceId !== "");
+}
+
+function parseSbPackages(raw: unknown): IvacPackage[] {
+  if (!Array.isArray(raw)) return [];
+  const out: IvacPackage[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const durationKey = normalizePlanType(r.durationKey ?? r.code);
+    if (!durationKey) continue;
+    const rawPrice = r.price ?? r.priceBdt;
+    out.push({
+      id: String(r.id ?? `pkg_${durationKey}`),
+      name: String(r.name ?? r.label ?? SUBSCRIPTION_PLANS[durationKey].label),
+      durationKey,
+      days: SUBSCRIPTION_PLANS[durationKey].days,
+      price: typeof rawPrice === "number" && Number.isFinite(rawPrice) ? rawPrice : null,
+      currency: String(r.currency ?? "BDT"),
+      offerText: String(r.offerText ?? ""),
+      badge: String(r.badge ?? ""),
+      active: r.active !== false && r.isActive !== false,
+      createdAt: typeof r.createdAt === "string" ? r.createdAt : null,
+      updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : null,
+      createdBy: String(r.createdBy ?? MAIN_ADMIN_EMAIL),
+    });
+  }
+  out.sort((a, b) => a.days - b.days || a.name.localeCompare(b.name));
+  return out;
+}
+
+function parseSbAppConfig(row: SbConfigRow | null): IvacAppConfig {
+  if (!row) return { ...DEFAULT_APP_CONFIG };
+  // If extra metadata was stored as JSON in announcement_type/update_url, preserve gracefully
+  let extra: Partial<IvacAppConfig> = {};
+  if (row.announcement_message.startsWith("{")) {
+    try {
+      extra = JSON.parse(row.announcement_message) as Partial<IvacAppConfig>;
+    } catch {
+      extra = {};
+    }
+  }
+  return {
+    announcementEnabled: Boolean(extra.announcementEnabled ?? row.announcement_enabled),
+    announcementBadge: extra.announcementBadge ?? "🔥 OFFER",
+    announcementTitle: extra.announcementTitle ?? row.announcement_title ?? "",
+    announcementText: extra.announcementText ?? (row.announcement_message.startsWith("{") ? "" : row.announcement_message),
+    paymentInstructions: extra.paymentInstructions ?? "",
+    checkoutUrl: extra.checkoutUrl || row.update_url || DEFAULT_CHECKOUT_URL,
+    telegramChannelUrl: extra.telegramChannelUrl || SUPPORT_LINKS.TELEGRAM_CHANNEL_URL,
+    telegramGroupUrl: extra.telegramGroupUrl || SUPPORT_LINKS.TELEGRAM_GROUP_URL,
+    whatsappCommunityUrl: extra.whatsappCommunityUrl ?? "",
+    defaultDeviceLimit:
+      typeof extra.defaultDeviceLimit === "number" && extra.defaultDeviceLimit >= 1
+        ? extra.defaultDeviceLimit
+        : 1,
+    updatedAt: row.updated_at,
+    updatedBy: extra.updatedBy ?? "",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Unified Public Service Functions (Firestore primary, Supabase fallback)
+// ---------------------------------------------------------------------------
+
+export async function fetchIvacAdminDashboard(
   supabase: SupabaseClient
-): Promise<IvacDashboardPayload> {
-  const fb = getFirebaseEnvConfig();
-  const { provider, label } = getActiveIvacProvider();
+): Promise<IvacAdminDashboardData> {
+  const fb = getFirestoreServiceAccountConfig();
+  const providerInfo = getActiveIvacProvider();
 
   if (fb) {
-    const [users, trxQueue, config] = await Promise.all([
-      firebaseListUsers(fb),
-      firebaseListTrx(fb),
-      firebaseGetConfig(fb),
+    const [usersRes, packages, requests, appConfig] = await Promise.all([
+      firestoreAdminListUsers(fb),
+      firestoreAdminListPackages(fb),
+      firestoreAdminListPaymentRequests(fb),
+      firestoreAdminGetAppConfig(fb),
     ]);
+
     return {
-      provider,
-      providerLabel: label,
-      users,
-      trxQueue,
-      config,
-      stats: computeIvacStats(users, trxQueue),
+      provider: providerInfo.provider,
+      providerLabel: providerInfo.label,
+      projectId: fb.projectId,
+      users: usersRes.users,
+      packages,
+      requests,
+      appConfig,
+      kpis: computeAdminKpis(usersRes.users, requests),
+      serverTimeMs: usersRes.serverTimeMs,
     };
   }
 
-  const [usersRes, trxRes, configRes] = await Promise.all([
-    supabase
-      .from("ivac_users")
-      .select("*")
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("ivac_trx_queue")
-      .select("*")
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("ivac_config")
-      .select("*")
-      .eq("id", "global")
-      .maybeSingle(),
+  // Supabase fallback when Firebase Service Account env vars are not yet configured
+  const [usersRes, trxRes, cfgRes] = await Promise.all([
+    supabase.from("ivac_users").select("*").order("updated_at", { ascending: false }),
+    supabase.from("ivac_trx_queue").select("*").order("created_at", { ascending: false }),
+    supabase.from("ivac_config").select("*").eq("id", "global").maybeSingle(),
   ]);
 
-  if (usersRes.error) {
-    throw new Error(`Failed to load IVAC users: ${usersRes.error.message}`);
-  }
-  if (trxRes.error) {
-    throw new Error(`Failed to load TrxID queue: ${trxRes.error.message}`);
-  }
-  if (configRes.error) {
-    throw new Error(`Failed to load IVAC config: ${configRes.error.message}`);
-  }
+  if (usersRes.error) throw new Error(usersRes.error.message);
+  if (trxRes.error) throw new Error(trxRes.error.message);
+  if (cfgRes.error) throw new Error(cfgRes.error.message);
 
-  const users = ((usersRes.data ?? []) as SupabaseIvacUserRow[]).map(mapSupabaseUser);
-  const trxQueue = ((trxRes.data ?? []) as SupabaseIvacTrxRow[]).map(mapSupabaseTrx);
-  const config = mapSupabaseConfig((configRes.data as SupabaseIvacConfigRow | null) ?? null);
+  const users: IvacUser[] = ((usersRes.data ?? []) as SbUserRow[]).map((r) => ({
+    uid: r.uid,
+    email: r.email,
+    displayName: r.name,
+    photoURL: "",
+    role: r.role === "admin" ? "admin" : "user",
+    status: normalizeUserStatus(r.status),
+    planType: normalizePlanType(r.plan),
+    packageId: null,
+    packageName: normalizePlanType(r.plan)
+      ? SUBSCRIPTION_PLANS[normalizePlanType(r.plan)!].label
+      : null,
+    maxDevices: Math.max(1, r.max_devices ?? 1),
+    expiresAt: r.subscription_expires_at,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    updatedBy: "",
+  }));
+
+  const requests: IvacPaymentRequest[] = ((trxRes.data ?? []) as SbTrxRow[]).map((r) => ({
+    id: r.id,
+    uid: r.user_uid,
+    email: r.user_email,
+    displayName: r.user_name,
+    deviceId: "",
+    planType: normalizePlanType(r.plan_code),
+    packageId: null,
+    packageName: r.plan_label || null,
+    method: r.payment_method,
+    senderNumber: r.sender_phone,
+    trxId: r.trx_id,
+    amount: r.amount_bdt ?? null,
+    note: r.notes,
+    status:
+      r.status === "approved" || r.status === "rejected" ? r.status : "pending",
+    createdAt: r.created_at,
+    reviewedAt: r.reviewed_at,
+    reviewedBy: r.reviewed_by || null,
+    rejectReason: r.rejection_reason,
+  }));
+
+  const cfgRow = (cfgRes.data as SbConfigRow | null) ?? null;
+  const packages = parseSbPackages(cfgRow?.plans);
+  const appConfig = parseSbAppConfig(cfgRow);
 
   return {
-    provider,
-    providerLabel: label,
+    provider: providerInfo.provider,
+    providerLabel: providerInfo.label,
+    projectId: providerInfo.projectId,
     users,
-    trxQueue,
-    config,
-    stats: computeIvacStats(users, trxQueue),
+    packages,
+    requests,
+    appConfig,
+    kpis: computeAdminKpis(users, requests),
+    serverTimeMs: Date.now(),
   };
 }
 
-export async function createIvacUser(
+export async function adminUpdateUserLicense(
   supabase: SupabaseClient,
-  adminUserId: string,
-  input: CreateIvacUserInput
-): Promise<IvacUser> {
-  const fb = getFirebaseEnvConfig();
-  const uid = input.uid?.trim() || `ivac_${crypto.randomBytes(6).toString("hex")}`;
-
-  let expiresAt: string | null = input.subscriptionExpiresAt ?? null;
-  if (isLifetimePlan(input.plan)) {
-    expiresAt = null;
-  } else if (input.extendDays) {
-    expiresAt = computeExtendedExpiry(expiresAt, input.extendDays);
-  }
-
-  const devices: IvacBoundDevice[] = input.deviceId.trim()
-    ? [
-        {
-          id: input.deviceId.trim(),
-          name: input.deviceName.trim() || input.deviceId.trim(),
-          platform: "",
-          extensionVersion: input.extensionVersion,
-          boundAt: new Date().toISOString(),
-          lastActiveAt: null,
-        },
-      ]
-    : [];
-
+  adminEmail: string,
+  uid: string,
+  input: UpdateUserLicenseInput
+): Promise<{ user: IvacUser; message: string }> {
+  const fb = getFirestoreServiceAccountConfig();
   if (fb) {
-    const nowIso = new Date().toISOString();
-    return firebaseUpsertUser(fb, uid, {
-      uid,
-      name: input.name,
-      email: input.email.toLowerCase(),
-      phone: input.phone,
-      role: input.role,
-      status: input.status,
-      active: input.status === "active",
-      plan: input.plan,
-      subscriptionExpiresAt: expiresAt,
-      maxDevices: input.maxDevices,
-      devices,
-      deviceId: input.deviceId,
-      deviceName: input.deviceName,
-      extensionVersion: input.extensionVersion,
-      notes: input.notes,
-      rejectionReason: "",
-      createdAt: nowIso,
-    });
+    return firestoreAdminUpdateUserLicense(fb, adminEmail, uid, input);
   }
 
-  const { data, error } = await supabase
-    .from("ivac_users")
-    .insert([
-      {
-        uid,
-        name: input.name,
-        email: input.email.toLowerCase(),
-        phone: input.phone,
-        role: input.role,
-        status: input.status,
-        plan: input.plan,
-        subscription_expires_at: expiresAt,
-        max_devices: input.maxDevices,
-        devices,
-        device_id: input.deviceId,
-        device_name: input.deviceName,
-        extension_version: input.extensionVersion,
-        notes: input.notes,
-        rejection_reason: "",
-        updated_by: adminUserId,
-      },
-    ])
-    .select("*")
-    .single();
-
-  if (error || !data) {
-    throw new Error(error?.message || "Failed to create IVAC user.");
-  }
-  return mapSupabaseUser(data as SupabaseIvacUserRow);
-}
-
-function computeNextDevices(
-  existing: IvacUser,
-  input: UpdateIvacUserInput
-): { devices: IvacBoundDevice[]; deviceId: string; deviceName: string } | null {
-  if (input.resetDevice) {
-    return { devices: [], deviceId: "", deviceName: "" };
-  }
-  if (input.revokeDeviceId) {
-    const next = existing.devices.filter((d) => d.id !== input.revokeDeviceId);
-    return {
-      devices: next,
-      deviceId: next[0]?.id ?? "",
-      deviceName: next[0]?.name ?? "",
-    };
-  }
-  return null;
-}
-
-export async function updateIvacUser(
-  supabase: SupabaseClient,
-  adminUserId: string,
-  id: string,
-  input: UpdateIvacUserInput
-): Promise<IvacUser> {
-  const fb = getFirebaseEnvConfig();
-
-  if (fb) {
-    const existing = await firebaseGetUser(fb, id);
-    if (!existing) {
-      throw new Error("User record not found in Firebase.");
-    }
-
-    const patch: Record<string, unknown> = {};
-    if (input.name !== undefined) patch.name = input.name;
-    if (input.email !== undefined) patch.email = input.email.toLowerCase();
-    if (input.phone !== undefined) patch.phone = input.phone;
-    if (input.role !== undefined) patch.role = input.role;
-    if (input.plan !== undefined) patch.plan = input.plan;
-    if (input.extensionVersion !== undefined) patch.extensionVersion = input.extensionVersion;
-    if (input.notes !== undefined) patch.notes = input.notes;
-    if (input.rejectionReason !== undefined) patch.rejectionReason = input.rejectionReason;
-
-    if (input.incrementDevices !== undefined) {
-      patch.maxDevices = Math.min(50, Math.max(1, existing.maxDevices + input.incrementDevices));
-    } else if (input.maxDevices !== undefined) {
-      patch.maxDevices = input.maxDevices;
-    }
-
-    const nextDevices = computeNextDevices(existing, input);
-    if (nextDevices) {
-      patch.devices = nextDevices.devices;
-      patch.deviceId = nextDevices.deviceId;
-      patch.deviceName = nextDevices.deviceName;
-    }
-
-    if (input.expireNow) {
-      patch.status = "expired";
-      patch.active = false;
-      patch.subscriptionExpiresAt = new Date().toISOString();
-    } else {
-      if (input.status !== undefined) {
-        patch.status = input.status;
-        patch.active = input.status === "active";
-        if (input.status === "active") patch.rejectionReason = "";
-      }
-      const nextPlan = input.plan ?? existing.plan;
-      if (isLifetimePlan(nextPlan)) {
-        patch.subscriptionExpiresAt = null;
-      } else if (input.extendDays !== undefined) {
-        patch.subscriptionExpiresAt = computeExtendedExpiry(
-          existing.subscriptionExpiresAt,
-          input.extendDays
-        );
-      } else if (input.subscriptionExpiresAt !== undefined) {
-        patch.subscriptionExpiresAt = input.subscriptionExpiresAt;
-      }
-    }
-
-    return firebaseUpsertUser(fb, id, patch);
-  }
-
-  const { data: existingRow, error: readErr } = await supabase
+  const { data: existing, error: readErr } = await supabase
     .from("ivac_users")
     .select("*")
-    .eq("id", id)
+    .eq("uid", uid)
     .maybeSingle();
+  if (readErr) throw new Error(readErr.message);
+  if (!existing) throw new Error("User not found.");
 
-  if (readErr) {
-    throw new Error(`Failed to fetch IVAC user: ${readErr.message}`);
-  }
-  if (!existingRow) {
-    throw new Error("User record not found.");
-  }
+  const row = existing as SbUserRow;
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const cleanStatus = (input.status ?? "").trim().toLowerCase();
+  const patch: Record<string, unknown> = {};
 
-  const existing = mapSupabaseUser(existingRow as SupabaseIvacUserRow);
-  const patch: Record<string, unknown> = {
-    updated_by: adminUserId,
-  };
+  if (cleanStatus) patch.status = cleanStatus;
+  if (input.maxDevices !== undefined) patch.max_devices = input.maxDevices;
 
-  if (input.name !== undefined) patch.name = input.name;
-  if (input.email !== undefined) patch.email = input.email.toLowerCase();
-  if (input.phone !== undefined) patch.phone = input.phone;
-  if (input.role !== undefined) patch.role = input.role;
-  if (input.plan !== undefined) patch.plan = input.plan;
-  if (input.extensionVersion !== undefined) patch.extension_version = input.extensionVersion;
-  if (input.notes !== undefined) patch.notes = input.notes;
-  if (input.rejectionReason !== undefined) patch.rejection_reason = input.rejectionReason;
-
-  if (input.incrementDevices !== undefined) {
-    patch.max_devices = Math.min(50, Math.max(1, existing.maxDevices + input.incrementDevices));
-  } else if (input.maxDevices !== undefined) {
-    patch.max_devices = input.maxDevices;
+  if (cleanStatus === "active") {
+    const validPlan = normalizePlanType(input.planType);
+    if (!validPlan) throw new Error("Choose a valid plan duration: 15d, 30d, 90d, or 180d.");
+    const durationMs = SUBSCRIPTION_PLANS[validPlan].days * 24 * 60 * 60 * 1000;
+    const prevMs = row.subscription_expires_at ? Date.parse(row.subscription_expires_at) : NaN;
+    const baseMs =
+      input.extendExisting && Number.isFinite(prevMs) && prevMs > nowMs ? prevMs : nowMs;
+    patch.plan = validPlan;
+    patch.subscription_expires_at = new Date(baseMs + durationMs).toISOString();
+  } else if (cleanStatus === "expired") {
+    patch.subscription_expires_at = nowIso;
   }
 
-  const nextDevices = computeNextDevices(existing, input);
-  if (nextDevices) {
-    patch.devices = nextDevices.devices;
-    patch.device_id = nextDevices.deviceId;
-    patch.device_name = nextDevices.deviceName;
-  }
-
-  if (input.expireNow) {
-    patch.status = "expired";
-    patch.subscription_expires_at = new Date().toISOString();
-  } else {
-    if (input.status !== undefined) {
-      patch.status = input.status;
-      if (input.status === "active") patch.rejection_reason = "";
-    }
-    const nextPlan = input.plan ?? existing.plan;
-    if (isLifetimePlan(nextPlan)) {
-      patch.subscription_expires_at = null;
-    } else if (input.extendDays !== undefined) {
-      patch.subscription_expires_at = computeExtendedExpiry(
-        existing.subscriptionExpiresAt,
-        input.extendDays
-      );
-    } else if (input.subscriptionExpiresAt !== undefined) {
-      patch.subscription_expires_at = input.subscriptionExpiresAt;
-    }
-  }
-
-  const { data: updated, error: updateErr } = await supabase
+  const { data: updated, error: updErr } = await supabase
     .from("ivac_users")
     .update(patch)
-    .eq("id", id)
+    .eq("uid", uid)
     .select("*")
     .single();
+  if (updErr || !updated) throw new Error(updErr?.message || "Update failed.");
 
-  if (updateErr || !updated) {
-    throw new Error(updateErr?.message || "Failed to update IVAC user.");
-  }
-  return mapSupabaseUser(updated as SupabaseIvacUserRow);
+  const u = updated as SbUserRow;
+  const planKey = normalizePlanType(u.plan);
+  return {
+    user: {
+      uid: u.uid,
+      email: u.email,
+      displayName: u.name,
+      photoURL: "",
+      role: u.role === "admin" ? "admin" : "user",
+      status: normalizeUserStatus(u.status),
+      planType: planKey,
+      packageId: input.packageId ?? null,
+      packageName: input.packageName ?? (planKey ? SUBSCRIPTION_PLANS[planKey].label : null),
+      maxDevices: Math.max(1, u.max_devices ?? 1),
+      expiresAt: u.subscription_expires_at,
+      createdAt: u.created_at,
+      updatedAt: u.updated_at,
+      updatedBy: adminEmail,
+    },
+    message:
+      cleanStatus === "active"
+        ? `${input.extendExisting ? "Extended" : "Activated"} (${input.packageName ?? planKey})`
+        : input.maxDevices !== undefined && !cleanStatus
+          ? `Device limit updated (${input.maxDevices})`
+          : `User marked ${cleanStatus}`,
+  };
 }
 
-export async function deleteIvacUser(
+export async function adminListUserDevices(
   supabase: SupabaseClient,
-  id: string
-): Promise<void> {
-  const fb = getFirebaseEnvConfig();
-  if (fb) {
-    await firebaseDeleteUser(fb, id);
-    return;
-  }
-
-  const { error } = await supabase.from("ivac_users").delete().eq("id", id);
-  if (error) {
-    throw new Error(`Failed to delete IVAC user: ${error.message}`);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// TrxID Queue Service (List / Create / Approve+Activate / Reject / Delete)
-// ---------------------------------------------------------------------------
-export async function createIvacTrx(
-  supabase: SupabaseClient,
-  input: CreateIvacTrxInput
-): Promise<IvacTrxRequest> {
-  const fb = getFirebaseEnvConfig();
-  const nowIso = new Date().toISOString();
-
-  if (fb) {
-    const docId = `trx_${crypto.randomBytes(6).toString("hex")}`;
-    return firebaseUpsertTrx(fb, docId, {
-      trxId: input.trxId.toUpperCase(),
-      userId: input.userId,
-      userUid: input.userUid,
-      userEmail: input.userEmail.toLowerCase(),
-      userName: input.userName,
-      senderPhone: input.senderPhone,
-      paymentMethod: input.paymentMethod,
-      amountBdt: input.amountBdt,
-      planCode: input.planCode,
-      planLabel: input.planLabel,
-      durationDays: input.durationDays,
-      extraDevices: input.extraDevices,
-      status: "pending",
-      notes: input.notes,
-      rejectionReason: "",
-      reviewedBy: "",
-      reviewedAt: null,
-      createdAt: nowIso,
-    });
-  }
+  uid: string
+): Promise<IvacDevice[]> {
+  const fb = getFirestoreServiceAccountConfig();
+  if (fb) return firestoreAdminListUserDevices(fb, uid);
 
   const { data, error } = await supabase
-    .from("ivac_trx_queue")
-    .insert([
-      {
-        trx_id: input.trxId.toUpperCase(),
-        user_id: input.userId,
-        user_uid: input.userUid,
-        user_email: input.userEmail.toLowerCase(),
-        user_name: input.userName,
-        sender_phone: input.senderPhone,
-        payment_method: input.paymentMethod,
-        amount_bdt: input.amountBdt,
-        plan_code: input.planCode,
-        plan_label: input.planLabel,
-        duration_days: input.durationDays,
-        extra_devices: input.extraDevices,
-        status: "pending",
-        notes: input.notes,
-      },
-    ])
-    .select("*")
-    .single();
-
-  if (error || !data) {
-    throw new Error(error?.message || "Failed to log TrxID request.");
-  }
-  return mapSupabaseTrx(data as SupabaseIvacTrxRow);
+    .from("ivac_users")
+    .select("devices")
+    .eq("uid", uid)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return parseSbDevices((data as { devices?: unknown } | null)?.devices);
 }
 
-export async function reviewIvacTrx(
+export async function adminBindUserDevice(
   supabase: SupabaseClient,
-  adminUserId: string,
   adminEmail: string,
-  trxRowId: string,
-  input: ReviewIvacTrxInput
-): Promise<{ trx: IvacTrxRequest; updatedUser: IvacUser | null }> {
-  const fb = getFirebaseEnvConfig();
+  uid: string,
+  deviceId: string
+): Promise<{ message: string }> {
+  const fb = getFirestoreServiceAccountConfig();
+  if (fb) return firestoreAdminBindUserDevice(fb, adminEmail, uid, deviceId);
+
+  const current = await adminListUserDevices(supabase, uid);
+  const nowIso = new Date().toISOString();
+  const next: IvacDevice[] = [
+    ...current.filter((d) => d.deviceId !== deviceId),
+    {
+      deviceId,
+      active: true,
+      revoked: false,
+      reason: "",
+      extensionVersion: "",
+      userAgent: "",
+      boundBy: adminEmail,
+      createdAt: nowIso,
+      lastSeenAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ];
+  const { error } = await supabase
+    .from("ivac_users")
+    .update({ devices: next, device_id: deviceId })
+    .eq("uid", uid);
+  if (error) throw new Error(error.message);
+  return { message: `Device ${deviceId} bound & activated.` };
+}
+
+export async function adminSetDeviceRevoked(
+  supabase: SupabaseClient,
+  uid: string,
+  deviceId: string,
+  revoked: boolean
+): Promise<{ message: string }> {
+  const fb = getFirestoreServiceAccountConfig();
+  if (fb) return firestoreAdminSetDeviceRevoked(fb, uid, deviceId, revoked);
+
+  const current = await adminListUserDevices(supabase, uid);
+  const nowIso = new Date().toISOString();
+  const next = current.map((d) =>
+    d.deviceId === deviceId
+      ? { ...d, revoked, active: !revoked, updatedAt: nowIso }
+      : d
+  );
+  const { error } = await supabase
+    .from("ivac_users")
+    .update({ devices: next })
+    .eq("uid", uid);
+  if (error) throw new Error(error.message);
+  return {
+    message: revoked ? `Device ${deviceId} revoked.` : `Device ${deviceId} restored.`,
+  };
+}
+
+export async function adminCreatePackage(
+  supabase: SupabaseClient,
+  adminEmail: string,
+  input: CreatePackageInput
+): Promise<{ pkg: IvacPackage; message: string }> {
+  const fb = getFirestoreServiceAccountConfig();
+  if (fb) return firestoreAdminCreatePackage(fb, adminEmail, input);
+
+  const { data: cfgRow } = await supabase
+    .from("ivac_config")
+    .select("plans")
+    .eq("id", "global")
+    .maybeSingle();
+  const current = parseSbPackages((cfgRow as { plans?: unknown } | null)?.plans);
+  const validDuration = input.durationKey;
+  const cleanName = input.name.trim() || SUBSCRIPTION_PLANS[validDuration].label;
+  const pkgId = `pkg_${validDuration}_${Date.now().toString(36)}`;
   const nowIso = new Date().toISOString();
 
-  let existingTrx: IvacTrxRequest | null = null;
-  if (fb) {
-    existingTrx = await firebaseGetTrx(fb, trxRowId);
-  } else {
-    const { data, error } = await supabase
-      .from("ivac_trx_queue")
-      .select("*")
-      .eq("id", trxRowId)
-      .maybeSingle();
-    if (error) throw new Error(`Failed to fetch TrxID: ${error.message}`);
-    existingTrx = data ? mapSupabaseTrx(data as SupabaseIvacTrxRow) : null;
-  }
+  const pkg: IvacPackage = {
+    id: pkgId,
+    name: cleanName,
+    durationKey: validDuration,
+    days: SUBSCRIPTION_PLANS[validDuration].days,
+    price: input.price,
+    currency: (input.currency || "BDT").trim().toUpperCase().slice(0, 8) || "BDT",
+    offerText: input.offerText.trim().slice(0, 80),
+    badge: input.badge.trim().slice(0, 24),
+    active: true,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    createdBy: adminEmail,
+  };
 
-  if (!existingTrx) {
-    throw new Error("TrxID request not found.");
-  }
+  const { error } = await supabase
+    .from("ivac_config")
+    .upsert([{ id: "global", plans: [...current, pkg] }], { onConflict: "id" });
+  if (error) throw new Error(error.message);
+  return { pkg, message: `Package "${cleanName}" (${validDuration}) created.` };
+}
 
-  let updatedUser: IvacUser | null = null;
+export async function adminDeletePackage(
+  supabase: SupabaseClient,
+  packageId: string
+): Promise<{ message: string }> {
+  const fb = getFirestoreServiceAccountConfig();
+  if (fb) return firestoreAdminDeletePackage(fb, packageId);
 
+  const { data: cfgRow } = await supabase
+    .from("ivac_config")
+    .select("plans")
+    .eq("id", "global")
+    .maybeSingle();
+  const current = parseSbPackages((cfgRow as { plans?: unknown } | null)?.plans);
+  const next = current.filter((p) => p.id !== packageId);
+  const { error } = await supabase
+    .from("ivac_config")
+    .upsert([{ id: "global", plans: next }], { onConflict: "id" });
+  if (error) throw new Error(error.message);
+  return { message: "Package deleted." };
+}
+
+export async function adminReviewPaymentRequest(
+  supabase: SupabaseClient,
+  adminEmail: string,
+  requestId: string,
+  input: ReviewPaymentRequestInput
+): Promise<{ message: string }> {
+  const fb = getFirestoreServiceAccountConfig();
+  if (fb) return firestoreAdminReviewPaymentRequest(fb, adminEmail, requestId, input);
+
+  const { data: reqRow, error: readErr } = await supabase
+    .from("ivac_trx_queue")
+    .select("*")
+    .eq("id", requestId)
+    .maybeSingle();
+  if (readErr) throw new Error(readErr.message);
+  if (!reqRow) throw new Error("Payment request not found.");
+
+  const r = reqRow as SbTrxRow;
+  const planKey = normalizePlanType(r.plan_code);
   if (input.action === "approve") {
-    const days = input.durationDays ?? existingTrx.durationDays;
-    const extraDevices = input.extraDevices ?? existingTrx.extraDevices;
-    const planCode = input.planCode ?? existingTrx.planCode;
-
-    // Locate matching user by userId, userUid, or userEmail
-    const dashboard = await fetchIvacDashboard(supabase);
-    const match = dashboard.users.find(
-      (u) =>
-        (existingTrx.userId && u.id === existingTrx.userId) ||
-        (existingTrx.userUid && u.uid === existingTrx.userUid) ||
-        (existingTrx.userEmail &&
-          u.email.toLowerCase() === existingTrx.userEmail.toLowerCase())
-    );
-
-    if (match) {
-      updatedUser = await updateIvacUser(supabase, adminUserId, match.id, {
+    if (!planKey) throw new Error("Payment request has an invalid plan duration.");
+    if (r.user_uid) {
+      await adminUpdateUserLicense(supabase, adminEmail, r.user_uid, {
         status: "active",
-        plan: days > 0 ? planCode : match.plan,
-        extendDays: days > 0 ? days : undefined,
-        incrementDevices: extraDevices > 0 ? extraDevices : undefined,
-        notes: existingTrx.trxId
-          ? [match.notes, `Approved TrxID ${existingTrx.trxId} (${existingTrx.paymentMethod})`]
-              .filter(Boolean)
-              .join(" | ")
-              .slice(0, 1000)
-          : match.notes,
-      });
-    } else if (existingTrx.userEmail) {
-      updatedUser = await createIvacUser(supabase, adminUserId, {
-        uid: existingTrx.userUid || undefined,
-        name: existingTrx.userName || existingTrx.userEmail.split("@")[0] || "IVAC User",
-        email: existingTrx.userEmail,
-        phone: existingTrx.senderPhone,
-        role: "user",
-        status: "active",
-        plan: planCode,
-        extendDays: days > 0 ? days : undefined,
-        maxDevices: Math.max(1, 1 + extraDevices),
-        deviceId: "",
-        deviceName: "",
-        extensionVersion: "",
-        notes: `Activated from TrxID ${existingTrx.trxId} (${existingTrx.paymentMethod})`,
+        planType: planKey,
+        packageId: null,
+        packageName: r.plan_label || SUBSCRIPTION_PLANS[planKey].label,
+        extendExisting: true,
       });
     }
   }
 
-  const nextStatus: IvacTrxStatus = input.action === "approve" ? "approved" : "rejected";
-  const rejectionReason = input.action === "reject" ? input.rejectionReason : "";
-
-  if (fb) {
-    const trx = await firebaseUpsertTrx(fb, trxRowId, {
-      status: nextStatus,
-      rejectionReason,
-      reviewedBy: adminEmail,
-      reviewedAt: nowIso,
-      ...(input.durationDays !== undefined ? { durationDays: input.durationDays } : {}),
-      ...(input.extraDevices !== undefined ? { extraDevices: input.extraDevices } : {}),
-      ...(input.planCode !== undefined ? { planCode: input.planCode } : {}),
-      ...(input.planLabel !== undefined ? { planLabel: input.planLabel } : {}),
-    });
-    return { trx, updatedUser };
-  }
-
-  const { data: savedRow, error: saveErr } = await supabase
+  const { error: updErr } = await supabase
     .from("ivac_trx_queue")
     .update({
-      status: nextStatus,
-      rejection_reason: rejectionReason,
+      status: input.action === "approve" ? "approved" : "rejected",
       reviewed_by: adminEmail,
-      reviewed_at: nowIso,
-      ...(input.durationDays !== undefined ? { duration_days: input.durationDays } : {}),
-      ...(input.extraDevices !== undefined ? { extra_devices: input.extraDevices } : {}),
-      ...(input.planCode !== undefined ? { plan_code: input.planCode } : {}),
-      ...(input.planLabel !== undefined ? { plan_label: input.planLabel } : {}),
+      reviewed_at: new Date().toISOString(),
+      rejection_reason: input.action === "reject" ? input.rejectReason.slice(0, 140) : "",
     })
-    .eq("id", trxRowId)
-    .select("*")
-    .single();
+    .eq("id", requestId);
+  if (updErr) throw new Error(updErr.message);
 
-  if (saveErr || !savedRow) {
-    throw new Error(saveErr?.message || "Failed to update TrxID status.");
-  }
-
-  return { trx: mapSupabaseTrx(savedRow as SupabaseIvacTrxRow), updatedUser };
-}
-
-export async function deleteIvacTrx(
-  supabase: SupabaseClient,
-  id: string
-): Promise<void> {
-  const fb = getFirebaseEnvConfig();
-  if (fb) {
-    await firebaseDeleteTrx(fb, id);
-    return;
-  }
-  const { error } = await supabase.from("ivac_trx_queue").delete().eq("id", id);
-  if (error) throw new Error(`Failed to delete TrxID: ${error.message}`);
-}
-
-export async function updateIvacConfig(
-  supabase: SupabaseClient,
-  adminUserId: string,
-  input: UpdateIvacConfigInput
-): Promise<IvacGlobalConfig> {
-  const fb = getFirebaseEnvConfig();
-
-  if (fb) {
-    return firebaseSaveConfig(fb, {
-      serviceStatus: input.serviceStatus,
-      announcementEnabled: input.announcementEnabled,
-      announcementTitle: input.announcementTitle,
-      announcementMessage: input.announcementMessage,
-      announcementType: input.announcementType,
-      latestVersion: input.latestVersion,
-      minSupportedVersion: input.minSupportedVersion,
-      updateUrl: input.updateUrl,
-      ...(input.plans !== undefined ? { plans: input.plans } : {}),
-      ...(input.extraDevicePriceBdt !== undefined
-        ? { extraDevicePriceBdt: input.extraDevicePriceBdt }
-        : {}),
-      ...(input.extraDeviceLabel !== undefined
-        ? { extraDeviceLabel: input.extraDeviceLabel }
-        : {}),
-    });
-  }
-
-  const upsertPayload: Record<string, unknown> = {
-    id: "global",
-    service_status: input.serviceStatus,
-    announcement_enabled: input.announcementEnabled,
-    announcement_title: input.announcementTitle,
-    announcement_message: input.announcementMessage,
-    announcement_type: input.announcementType,
-    latest_version: input.latestVersion,
-    min_supported_version: input.minSupportedVersion,
-    update_url: input.updateUrl,
-    updated_by: adminUserId,
+  return {
+    message:
+      input.action === "approve"
+        ? `Approved TrxID ${r.trx_id} — activated ${planKey ?? ""} for ${r.user_email}.`
+        : `Rejected TrxID ${r.trx_id}.`,
   };
-  if (input.plans !== undefined) upsertPayload.plans = input.plans;
-  if (input.extraDevicePriceBdt !== undefined) {
-    upsertPayload.extra_device_price_bdt = input.extraDevicePriceBdt;
-  }
-  if (input.extraDeviceLabel !== undefined) {
-    upsertPayload.extra_device_label = input.extraDeviceLabel;
-  }
+}
 
-  const { data, error } = await supabase
-    .from("ivac_config")
-    .upsert([upsertPayload], { onConflict: "id" })
-    .select("*")
-    .single();
+export async function adminSaveAppConfig(
+  supabase: SupabaseClient,
+  adminEmail: string,
+  input: SaveAppConfigInput
+): Promise<{ appConfig: IvacAppConfig; message: string }> {
+  const fb = getFirestoreServiceAccountConfig();
+  if (fb) return firestoreAdminSaveAppConfig(fb, adminEmail, input);
 
-  if (error || !data) {
-    throw new Error(error?.message || "Failed to save IVAC SlotFast config.");
-  }
-  return mapSupabaseConfig(data as SupabaseIvacConfigRow);
+  const cleanCheckoutUrl =
+    normalizeOptionalHttpsUrl(input.checkoutUrl, "Checkout URL") || DEFAULT_CHECKOUT_URL;
+  const cleanTelegramChannel =
+    normalizeOptionalHttpsUrl(input.telegramChannelUrl, "Telegram Channel URL") ||
+    SUPPORT_LINKS.TELEGRAM_CHANNEL_URL;
+  const cleanTelegramGroup =
+    normalizeOptionalHttpsUrl(input.telegramGroupUrl, "Telegram Support Group URL") ||
+    SUPPORT_LINKS.TELEGRAM_GROUP_URL;
+  const cleanWhatsapp = normalizeOptionalHttpsUrl(
+    input.whatsappCommunityUrl,
+    "WhatsApp Community URL"
+  );
+  const nowIso = new Date().toISOString();
+
+  const appConfig: IvacAppConfig = {
+    announcementEnabled: input.announcementEnabled,
+    announcementBadge: input.announcementBadge.trim().slice(0, 28) || "OFFER",
+    announcementTitle: input.announcementTitle.trim().slice(0, 80),
+    announcementText: input.announcementText.trim().slice(0, 260),
+    paymentInstructions: input.paymentInstructions.trim().slice(0, 500),
+    checkoutUrl: cleanCheckoutUrl,
+    telegramChannelUrl: cleanTelegramChannel,
+    telegramGroupUrl: cleanTelegramGroup,
+    whatsappCommunityUrl: cleanWhatsapp,
+    defaultDeviceLimit: input.defaultDeviceLimit,
+    updatedAt: nowIso,
+    updatedBy: adminEmail,
+  };
+
+  const { error } = await supabase.from("ivac_config").upsert(
+    [
+      {
+        id: "global",
+        announcement_enabled: appConfig.announcementEnabled,
+        announcement_title: appConfig.announcementTitle,
+        announcement_message: JSON.stringify(appConfig),
+        update_url: appConfig.checkoutUrl,
+      },
+    ],
+    { onConflict: "id" }
+  );
+  if (error) throw new Error(error.message);
+
+  return {
+    appConfig,
+    message: "Offers, community links & payment settings saved.",
+  };
 }

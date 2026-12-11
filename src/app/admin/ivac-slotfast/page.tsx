@@ -1,18 +1,18 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireAdminUser } from "@/lib/supabase/guard";
 import {
-  fetchIvacDashboard,
+  fetchIvacAdminDashboard,
   getActiveIvacProvider,
 } from "@/lib/ivac/service";
 import {
-  computeIvacStats,
-  DEFAULT_IVAC_CONFIG,
-  type IvacDashboardPayload,
+  computeAdminKpis,
+  DEFAULT_APP_CONFIG,
+  type IvacAdminDashboardData,
 } from "@/lib/ivac/types";
 import IvacAdminClient from "@/components/admin/IvacAdminClient";
 
 export const metadata = {
-  title: "IVAC SlotFast | Admin",
+  title: "IVAC SlotFast | Super Admin",
   robots: { index: false, follow: false },
 };
 
@@ -22,24 +22,27 @@ export default async function IvacSlotFastAdminPage() {
   const user = await requireAdminUser();
   const supabase = await createSupabaseServerClient();
 
-  let initialData: IvacDashboardPayload;
+  let initialData: IvacAdminDashboardData;
   let initialError: string | null = null;
 
   try {
-    initialData = await fetchIvacDashboard(supabase);
+    initialData = await fetchIvacAdminDashboard(supabase);
   } catch (err: unknown) {
     const providerInfo = getActiveIvacProvider();
     initialError =
       err instanceof Error
         ? err.message
-        : "Failed to load IVAC SlotFast management data.";
+        : "Failed to load IVAC SlotFast Super Admin data.";
     initialData = {
       provider: providerInfo.provider,
       providerLabel: providerInfo.label,
+      projectId: providerInfo.projectId,
       users: [],
-      trxQueue: [],
-      config: { ...DEFAULT_IVAC_CONFIG },
-      stats: computeIvacStats([], []),
+      packages: [],
+      requests: [],
+      appConfig: { ...DEFAULT_APP_CONFIG },
+      kpis: computeAdminKpis([], []),
+      serverTimeMs: 0,
     };
   }
 

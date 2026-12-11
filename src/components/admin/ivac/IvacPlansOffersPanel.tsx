@@ -1,444 +1,604 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import {
-  IVAC_ANNOUNCEMENT_TYPES,
-  IVAC_SERVICE_STATUSES,
-  type IvacAnnouncementType,
-  type IvacGlobalConfig,
-  type IvacPlanOffer,
-  type IvacServiceStatus,
+  PACKAGE_BADGE_OPTIONS,
+  SUBSCRIPTION_PLANS,
+  SUPPORTED_PLAN_IDS,
+  type IvacAppConfig,
+  type IvacPackage,
+  type IvacPlanType,
 } from "@/lib/ivac/types";
 
 interface IvacPlansOffersPanelProps {
-  config: IvacGlobalConfig;
-  onConfigSaved: (next: IvacGlobalConfig) => void;
-  onFeedback: (type: "success" | "error", text: string) => void;
+  packages: IvacPackage[];
+  appConfig: IvacAppConfig;
+  onRefreshAll: () => Promise<void>;
+  onConfigSaved: (nextConfig: IvacAppConfig) => void;
+  onToast: (type: "success" | "error", text: string) => void;
 }
 
-function capitalize(value: string): string {
-  return value ? value.charAt(0).toUpperCase() + value.slice(1) : "";
+interface AppConfigFormProps {
+  appConfig: IvacAppConfig;
+  onConfigSaved: (nextConfig: IvacAppConfig) => void;
+  onToast: (type: "success" | "error", text: string) => void;
 }
 
-function formatDateTime(iso: string | null): string {
-  if (!iso) return "Never";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "Never";
-  return d.toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-export default function IvacPlansOffersPanel({
-  config,
+function IvacAppConfigForm({
+  appConfig,
   onConfigSaved,
-  onFeedback,
-}: IvacPlansOffersPanelProps) {
-  const [plans, setPlans] = useState<IvacPlanOffer[]>(config.plans);
-  const [extraPrice, setExtraPrice] = useState<string>(String(config.extraDevicePriceBdt));
-  const [extraLabel, setExtraLabel] = useState<string>(config.extraDeviceLabel);
-
-  const [serviceStatus, setServiceStatus] = useState<IvacServiceStatus>(config.serviceStatus);
-  const [announcementEnabled, setAnnouncementEnabled] = useState<boolean>(
-    config.announcementEnabled
+  onToast,
+}: AppConfigFormProps) {
+  const [announcementEnabled, setAnnouncementEnabled] = useState(
+    appConfig.announcementEnabled
   );
-  const [announcementTitle, setAnnouncementTitle] = useState<string>(config.announcementTitle);
-  const [announcementMessage, setAnnouncementMessage] = useState<string>(
-    config.announcementMessage
+  const [announcementBadge, setAnnouncementBadge] = useState(
+    appConfig.announcementBadge || "🔥 OFFER"
   );
-  const [announcementType, setAnnouncementType] = useState<IvacAnnouncementType>(
-    config.announcementType
+  const [announcementTitle, setAnnouncementTitle] = useState(
+    appConfig.announcementTitle
   );
-  const [latestVersion, setLatestVersion] = useState<string>(config.latestVersion);
-  const [minSupportedVersion, setMinSupportedVersion] = useState<string>(
-    config.minSupportedVersion
+  const [announcementText, setAnnouncementText] = useState(
+    appConfig.announcementText
   );
-  const [updateUrl, setUpdateUrl] = useState<string>(config.updateUrl);
-  const [saving, setSaving] = useState(false);
+  const [paymentInstructions, setPaymentInstructions] = useState(
+    appConfig.paymentInstructions
+  );
+  const [checkoutUrl, setCheckoutUrl] = useState(appConfig.checkoutUrl);
+  const [defaultDeviceLimit, setDefaultDeviceLimit] = useState(
+    String(appConfig.defaultDeviceLimit || 1)
+  );
+  const [telegramChannelUrl, setTelegramChannelUrl] = useState(
+    appConfig.telegramChannelUrl
+  );
+  const [telegramGroupUrl, setTelegramGroupUrl] = useState(
+    appConfig.telegramGroupUrl
+  );
+  const [whatsappCommunityUrl, setWhatsappCommunityUrl] = useState(
+    appConfig.whatsappCommunityUrl
+  );
+  const [savingConfig, setSavingConfig] = useState(false);
 
-  function updatePlanField<K extends keyof IvacPlanOffer>(
-    id: string,
-    field: K,
-    value: IvacPlanOffer[K]
-  ) {
-    setPlans((prev) => prev.map((p) => (p.id === id ? { ...p, [field]: value } : p)));
-  }
-
-  function addPlan() {
-    const suffix = Date.now().toString(36).slice(-4);
-    setPlans((prev) => [
-      ...prev,
-      {
-        id: `plan-${suffix}`,
-        code: `custom-${suffix}`,
-        label: "Custom Offer (30d)",
-        durationDays: 30,
-        priceBdt: 1000,
-        deviceSlots: 1,
-        badge: "",
-        isActive: true,
-      },
-    ]);
-  }
-
-  function removePlan(id: string) {
-    if (plans.length <= 1) {
-      onFeedback("error", "At least one subscription plan must remain configured.");
-      return;
-    }
-    setPlans((prev) => prev.filter((p) => p.id !== id));
-  }
-
-  async function handleSaveAll(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
+  async function handleSaveAppConfig(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingConfig(true);
     try {
-      const priceNum = Math.max(0, Number(extraPrice) || 0);
+      const parsedLimit = Number(defaultDeviceLimit);
+      const safeLimit =
+        Number.isInteger(parsedLimit) && parsedLimit >= 1 && parsedLimit <= 20
+          ? parsedLimit
+          : 1;
+
       const res = await fetch("/api/admin/ivac/config", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          serviceStatus,
           announcementEnabled,
+          announcementBadge,
           announcementTitle,
-          announcementMessage,
-          announcementType,
-          latestVersion,
-          minSupportedVersion,
-          updateUrl,
-          plans,
-          extraDevicePriceBdt: priceNum,
-          extraDeviceLabel: extraLabel.trim() || `+1 Dev (+${priceNum} BDT)`,
+          announcementText,
+          paymentInstructions,
+          checkoutUrl,
+          telegramChannelUrl,
+          telegramGroupUrl,
+          whatsappCommunityUrl,
+          defaultDeviceLimit: safeLimit,
         }),
       });
-      const data = (await res.json()) as { config?: IvacGlobalConfig; error?: string };
-      if (!res.ok || !data.config) {
-        throw new Error(data.error || "Failed to save plans and configuration.");
+      const data = (await res.json().catch(() => ({}))) as {
+        appConfig?: IvacAppConfig;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        onToast("error", data.error || "Failed to save settings.");
+        return;
       }
-      setPlans(data.config.plans);
-      setExtraPrice(String(data.config.extraDevicePriceBdt));
-      setExtraLabel(data.config.extraDeviceLabel);
-      onConfigSaved(data.config);
-      onFeedback("success", "Plans, offers, device pricing, and global config saved.");
+      if (data.appConfig) {
+        onConfigSaved(data.appConfig);
+      }
+      onToast("success", data.message || "Settings saved.");
     } catch (err: unknown) {
-      onFeedback(
+      onToast(
         "error",
-        err instanceof Error ? err.message : "Failed to save plans and configuration."
+        err instanceof Error ? err.message : "Network error saving settings."
       );
     } finally {
-      setSaving(false);
+      setSavingConfig(false);
     }
   }
 
-  const inputCls =
-    "w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-primary transition-colors";
-
   return (
-    <form onSubmit={handleSaveAll} className="space-y-6">
-      {/* Subscription Plans & Offers Card */}
-      <div className="rounded-xl bg-glass-bg border border-glass-border p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-glass-border">
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-white">
-              Subscription Plans &amp; Duration Offers
-            </h2>
-            <p className="text-xs text-gray-400 mt-0.5">
-              Plans configured here power the Extend selector in Users &amp; Devices and TrxID
-              approvals.
-            </p>
+    <form
+      onSubmit={(e) => void handleSaveAppConfig(e)}
+      autoComplete="off"
+      className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+    >
+      {/* Announcement toggle */}
+      <label
+        htmlFor="adminAnnounceToggle"
+        className="sm:col-span-2 flex items-center justify-between gap-4 rounded-lg border border-glass-border bg-white/5 p-3 cursor-pointer"
+      >
+        <div>
+          <div className="text-sm font-medium text-white">
+            Show Live Promotional Offer / Announcement Banner
           </div>
-          <button
-            type="button"
-            onClick={addPlan}
-            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 transition-colors inline-flex items-center gap-1.5"
-          >
-            <i className="fas fa-plus"></i>
-            Add Plan / Offer
-          </button>
-        </div>
-
-        <div className="space-y-3">
-          {plans.map((plan) => (
-            <div
-              key={plan.id}
-              className="rounded-lg bg-black/10 border border-glass-border p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end"
-            >
-              <div className="lg:col-span-3 space-y-1">
-                <label className="text-[11px] font-semibold uppercase text-gray-400">Label</label>
-                <input
-                  type="text"
-                  required
-                  value={plan.label}
-                  onChange={(e) => updatePlanField(plan.id, "label", e.target.value)}
-                  placeholder="1 Month (30d)"
-                  className={inputCls}
-                />
-              </div>
-
-              <div className="lg:col-span-2 space-y-1">
-                <label className="text-[11px] font-semibold uppercase text-gray-400">Code</label>
-                <input
-                  type="text"
-                  required
-                  value={plan.code}
-                  onChange={(e) => updatePlanField(plan.id, "code", e.target.value)}
-                  placeholder="30d"
-                  className={`${inputCls} font-mono`}
-                />
-              </div>
-
-              <div className="lg:col-span-2 space-y-1">
-                <label className="text-[11px] font-semibold uppercase text-gray-400">
-                  Days (0=Life)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={36500}
-                  required
-                  value={plan.durationDays}
-                  onChange={(e) =>
-                    updatePlanField(plan.id, "durationDays", Math.max(0, Number(e.target.value) || 0))
-                  }
-                  className={`${inputCls} font-mono`}
-                />
-              </div>
-
-              <div className="lg:col-span-2 space-y-1">
-                <label className="text-[11px] font-semibold uppercase text-gray-400">
-                  Price (BDT)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  required
-                  value={plan.priceBdt}
-                  onChange={(e) =>
-                    updatePlanField(plan.id, "priceBdt", Math.max(0, Number(e.target.value) || 0))
-                  }
-                  className={`${inputCls} font-mono`}
-                />
-              </div>
-
-              <div className="lg:col-span-2 space-y-1">
-                <label className="text-[11px] font-semibold uppercase text-gray-400">Badge</label>
-                <input
-                  type="text"
-                  value={plan.badge}
-                  onChange={(e) => updatePlanField(plan.id, "badge", e.target.value)}
-                  placeholder="Popular"
-                  className={inputCls}
-                />
-              </div>
-
-              <div className="lg:col-span-1 flex items-center justify-between lg:justify-end gap-2 pb-1">
-                <label className="inline-flex items-center gap-1.5 text-xs text-gray-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={plan.isActive}
-                    onChange={(e) => updatePlanField(plan.id, "isActive", e.target.checked)}
-                    className="w-4 h-4 accent-primary"
-                    title="Enable plan"
-                  />
-                  <span className="lg:hidden">Active</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => removePlan(plan.id)}
-                  className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10"
-                  title="Delete plan"
-                  aria-label={`Delete ${plan.label}`}
-                >
-                  <i className="fas fa-trash-alt text-xs"></i>
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Extra Device Add-on Pricing */}
-        <div className="pt-4 border-t border-glass-border grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Extra Device Button Label
-            </label>
-            <input
-              type="text"
-              value={extraLabel}
-              onChange={(e) => setExtraLabel(e.target.value)}
-              placeholder="+1 Dev (+1000 BDT)"
-              className={inputCls}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Extra Device Add-on Price (BDT)
-            </label>
-            <input
-              type="number"
-              min={0}
-              value={extraPrice}
-              onChange={(e) => setExtraPrice(e.target.value)}
-              className={`${inputCls} font-mono`}
-            />
+          <div className="text-xs text-gray-400 mt-0.5">
+            Displays a compact highlighted offer banner across the user
+            Dashboard and Popup.
           </div>
         </div>
+        <input
+          id="adminAnnounceToggle"
+          type="checkbox"
+          checked={announcementEnabled}
+          onChange={(e) => setAnnouncementEnabled(e.target.checked)}
+          className="h-4 w-4 accent-primary shrink-0 cursor-pointer"
+        />
+      </label>
+
+      <div className="space-y-1">
+        <label
+          htmlFor="adminAnnounceBadgeInput"
+          className="block text-xs font-medium text-gray-300"
+        >
+          Offer Badge Text
+        </label>
+        <input
+          id="adminAnnounceBadgeInput"
+          type="text"
+          value={announcementBadge}
+          onChange={(e) => setAnnouncementBadge(e.target.value)}
+          placeholder="e.g. 🔥 POPULAR / OFFER"
+          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+        />
       </div>
 
-      {/* Global Status, Versions & Announcements Card */}
-      <div className="rounded-xl bg-glass-bg border border-glass-border p-5 sm:p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-glass-border">
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-white">
-              Global Service Status, Versions &amp; Announcements
-            </h2>
-            <p className="text-xs text-gray-400 mt-0.5">
-              Control live extension service status, minimum version rules, and popup notices.
-            </p>
-          </div>
-          {config.updatedAt && (
-            <span className="text-xs font-mono text-gray-400">
-              Saved: {formatDateTime(config.updatedAt)}
-            </span>
-          )}
+      <div className="space-y-1">
+        <label
+          htmlFor="adminAnnounceTitleInput"
+          className="block text-xs font-medium text-gray-300"
+        >
+          Offer / Banner Title
+        </label>
+        <input
+          id="adminAnnounceTitleInput"
+          type="text"
+          value={announcementTitle}
+          onChange={(e) => setAnnouncementTitle(e.target.value)}
+          placeholder="e.g. Limited-Time SlotFast Discount"
+          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+        />
+      </div>
+
+      <div className="space-y-1 sm:col-span-2">
+        <label
+          htmlFor="adminAnnounceTextInput"
+          className="block text-xs font-medium text-gray-300"
+        >
+          Promo / Announcement Note
+        </label>
+        <input
+          id="adminAnnounceTextInput"
+          type="text"
+          value={announcementText}
+          onChange={(e) => setAnnouncementText(e.target.value)}
+          placeholder="e.g. Save 20% on 90d & 180d plans — submit TrxID below for instant activation."
+          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+        />
+      </div>
+
+      <div className="space-y-1 sm:col-span-2">
+        <label
+          htmlFor="adminPaymentInstructionsInput"
+          className="block text-xs font-medium text-gray-300"
+        >
+          Payment Instructions (bKash / Nagad / Rocket)
+        </label>
+        <textarea
+          id="adminPaymentInstructionsInput"
+          rows={2}
+          value={paymentInstructions}
+          onChange={(e) => setPaymentInstructions(e.target.value)}
+          placeholder="e.g. Send Money to bKash/Nagad 01XXXXXXXXX (Personal), then submit your Sender Number and TrxID below."
+          className="w-full px-3 py-2 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+        />
+      </div>
+
+      <div className="space-y-1">
+        <label
+          htmlFor="adminCheckoutUrlInput"
+          className="block text-xs font-medium text-gray-300"
+        >
+          Checkout / Payment Link (Optional https://)
+        </label>
+        <input
+          id="adminCheckoutUrlInput"
+          type="url"
+          value={checkoutUrl}
+          onChange={(e) => setCheckoutUrl(e.target.value)}
+          placeholder="https://..."
+          spellCheck={false}
+          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+        />
+      </div>
+
+      <div className="space-y-1">
+        <label
+          htmlFor="adminDefaultDeviceLimitInput"
+          className="block text-xs font-medium text-gray-300"
+        >
+          Default Max Devices per User (1 = Single Device)
+        </label>
+        <input
+          id="adminDefaultDeviceLimitInput"
+          type="number"
+          min={1}
+          max={20}
+          value={defaultDeviceLimit}
+          onChange={(e) => setDefaultDeviceLimit(e.target.value)}
+          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white focus:outline-none focus:border-primary"
+        />
+      </div>
+
+      <div className="space-y-1">
+        <label
+          htmlFor="adminTelegramChannelInput"
+          className="block text-xs font-medium text-gray-300"
+        >
+          Telegram Channel URL
+        </label>
+        <input
+          id="adminTelegramChannelInput"
+          type="url"
+          value={telegramChannelUrl}
+          onChange={(e) => setTelegramChannelUrl(e.target.value)}
+          placeholder="https://t.me/IVACSlotFast"
+          spellCheck={false}
+          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+        />
+      </div>
+
+      <div className="space-y-1">
+        <label
+          htmlFor="adminTelegramGroupInput"
+          className="block text-xs font-medium text-gray-300"
+        >
+          Telegram Support Group URL
+        </label>
+        <input
+          id="adminTelegramGroupInput"
+          type="url"
+          value={telegramGroupUrl}
+          onChange={(e) => setTelegramGroupUrl(e.target.value)}
+          placeholder="https://t.me/..."
+          spellCheck={false}
+          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+        />
+      </div>
+
+      <div className="space-y-1 sm:col-span-2">
+        <label
+          htmlFor="adminWhatsappInput"
+          className="block text-xs font-medium text-gray-300"
+        >
+          WhatsApp Community URL (Optional https://)
+        </label>
+        <input
+          id="adminWhatsappInput"
+          type="url"
+          value={whatsappCommunityUrl}
+          onChange={(e) => setWhatsappCommunityUrl(e.target.value)}
+          placeholder="https://chat.whatsapp.com/..."
+          spellCheck={false}
+          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+        />
+      </div>
+
+      <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
+        <button
+          type="submit"
+          disabled={savingConfig}
+          className="h-9 px-4 rounded-md text-sm font-semibold bg-primary text-black hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+        >
+          {savingConfig
+            ? "Saving..."
+            : "Save Offers, Links & Payment Settings"}
+        </button>
+        {appConfig.updatedAt && (
+          <span className="text-xs text-gray-400">
+            Last saved: {new Date(appConfig.updatedAt).toLocaleString()}
+          </span>
+        )}
+      </div>
+    </form>
+  );
+}
+
+export default function IvacPlansOffersPanel({
+  packages,
+  appConfig,
+  onRefreshAll,
+  onConfigSaved,
+  onToast,
+}: IvacPlansOffersPanelProps) {
+  // Panel 1: Create 15d/30d/90d/180d package form (1:1 with dashboard.html)
+  const [pkgName, setPkgName] = useState("");
+  const [pkgDuration, setPkgDuration] = useState<IvacPlanType>("30d");
+  const [pkgPrice, setPkgPrice] = useState("");
+  const [pkgCurrency, setPkgCurrency] = useState("BDT");
+  const [pkgOffer, setPkgOffer] = useState("");
+  const [pkgBadge, setPkgBadge] = useState("");
+  const [creatingPkg, setCreatingPkg] = useState(false);
+  const [deletingPkgId, setDeletingPkgId] = useState<string | null>(null);
+
+  async function handleCreatePackage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setCreatingPkg(true);
+    try {
+      const res = await fetch("/api/admin/ivac/packages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: pkgName,
+          durationKey: pkgDuration,
+          price: pkgPrice.trim() === "" ? null : pkgPrice,
+          currency: pkgCurrency,
+          offerText: pkgOffer,
+          badge: pkgBadge,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        onToast("error", data.error || "Failed to create package.");
+        return;
+      }
+      onToast("success", data.message || "Package saved.");
+      setPkgName("");
+      setPkgPrice("");
+      setPkgOffer("");
+      setPkgBadge("");
+      await onRefreshAll();
+    } catch (err: unknown) {
+      onToast(
+        "error",
+        err instanceof Error ? err.message : "Network error creating package."
+      );
+    } finally {
+      setCreatingPkg(false);
+    }
+  }
+
+  async function handleDeletePackage(pkgId: string) {
+    setDeletingPkgId(pkgId);
+    try {
+      const res = await fetch(
+        `/api/admin/ivac/packages/${encodeURIComponent(pkgId)}`,
+        { method: "DELETE" }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        onToast("error", data.error || "Failed to delete package.");
+        return;
+      }
+      onToast("success", data.message || "Package removed.");
+      await onRefreshAll();
+    } catch (err: unknown) {
+      onToast(
+        "error",
+        err instanceof Error ? err.message : "Network error deleting package."
+      );
+    } finally {
+      setDeletingPkgId(null);
+    }
+  }
+
+  const configFormKey = [
+    appConfig.updatedAt ?? "initial",
+    appConfig.announcementEnabled ? "1" : "0",
+    appConfig.checkoutUrl,
+    appConfig.whatsappCommunityUrl,
+    appConfig.defaultDeviceLimit,
+  ].join("|");
+
+  return (
+    <div className="space-y-5">
+      {/* Panel 1: Subscription Plans & Offers (15d / 30d / 90d / 180d only) */}
+      <div className="rounded-xl border border-glass-border bg-glass-bg p-4 sm:p-5 space-y-4">
+        <div className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+          Subscription Plans &amp; Offers (15d / 30d / 90d / 180d only)
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Global Service Status
+        <form
+          onSubmit={(e) => void handleCreatePackage(e)}
+          autoComplete="off"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+        >
+          <div className="space-y-1">
+            <label
+              htmlFor="adminPkgNameInput"
+              className="block text-xs font-medium text-gray-300"
+            >
+              Plan Label
+            </label>
+            <input
+              id="adminPkgNameInput"
+              type="text"
+              value={pkgName}
+              onChange={(e) => setPkgName(e.target.value)}
+              placeholder="e.g. Monthly Pro"
+              spellCheck={false}
+              className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="adminPkgDurationSelect"
+              className="block text-xs font-medium text-gray-300"
+            >
+              Duration
             </label>
             <select
-              value={serviceStatus}
-              onChange={(e) => setServiceStatus(e.target.value as IvacServiceStatus)}
-              className={inputCls}
+              id="adminPkgDurationSelect"
+              value={pkgDuration}
+              onChange={(e) => setPkgDuration(e.target.value as IvacPlanType)}
+              className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white focus:outline-none focus:border-primary"
             >
-              {IVAC_SERVICE_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {capitalize(s)}
+              {SUPPORTED_PLAN_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {`${SUBSCRIPTION_PLANS[id].label} (${id})`}
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Store / Update URL
+          <div className="space-y-1">
+            <label
+              htmlFor="adminPkgPriceInput"
+              className="block text-xs font-medium text-gray-300"
+            >
+              Price
             </label>
             <input
-              type="text"
-              value={updateUrl}
-              onChange={(e) => setUpdateUrl(e.target.value)}
-              className={inputCls}
+              id="adminPkgPriceInput"
+              type="number"
+              min={0}
+              step="any"
+              value={pkgPrice}
+              onChange={(e) => setPkgPrice(e.target.value)}
+              placeholder="e.g. 499"
+              className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Latest Extension Version
+          <div className="space-y-1">
+            <label
+              htmlFor="adminPkgCurrencyInput"
+              className="block text-xs font-medium text-gray-300"
+            >
+              Currency
             </label>
             <input
+              id="adminPkgCurrencyInput"
               type="text"
-              required
-              value={latestVersion}
-              onChange={(e) => setLatestVersion(e.target.value)}
-              className={`${inputCls} font-mono`}
+              maxLength={8}
+              value={pkgCurrency}
+              onChange={(e) => setPkgCurrency(e.target.value)}
+              placeholder="BDT"
+              className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Minimum Supported Version
+          <div className="space-y-1 sm:col-span-2">
+            <label
+              htmlFor="adminPkgOfferInput"
+              className="block text-xs font-medium text-gray-300"
+            >
+              Discount / Promo Note
             </label>
             <input
+              id="adminPkgOfferInput"
               type="text"
-              required
-              value={minSupportedVersion}
-              onChange={(e) => setMinSupportedVersion(e.target.value)}
-              className={`${inputCls} font-mono`}
+              value={pkgOffer}
+              onChange={(e) => setPkgOffer(e.target.value)}
+              placeholder="e.g. Save 20% · Priority support"
+              spellCheck={false}
+              className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
             />
           </div>
-        </div>
 
-        <div className="pt-4 border-t border-glass-border space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-bold text-white">Extension Announcement Banner</h3>
-              <p className="text-xs text-gray-400">
-                Publish a notice banner shown inside the IVAC SlotFast extension.
-              </p>
-            </div>
-            <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-white">
-              <input
-                type="checkbox"
-                checked={announcementEnabled}
-                onChange={(e) => setAnnouncementEnabled(e.target.checked)}
-                className="w-4 h-4 accent-primary"
-              />
-              Enable Announcement
+          <div className="space-y-1">
+            <label
+              htmlFor="adminPkgBadgeSelect"
+              className="block text-xs font-medium text-gray-300"
+            >
+              Offer Badge
             </label>
+            <select
+              id="adminPkgBadgeSelect"
+              value={pkgBadge}
+              onChange={(e) => setPkgBadge(e.target.value)}
+              className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white focus:outline-none focus:border-primary"
+            >
+              {PACKAGE_BADGE_OPTIONS.map((opt) => (
+                <option key={opt.value || "none"} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="md:col-span-2 space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                Announcement Title
-              </label>
-              <input
-                type="text"
-                value={announcementTitle}
-                onChange={(e) => setAnnouncementTitle(e.target.value)}
-                placeholder="e.g., New Slot Window Update"
-                className={inputCls}
-              />
+          <div className="flex items-end">
+            <button
+              type="submit"
+              disabled={creatingPkg}
+              className="w-full h-9 px-4 rounded-md text-sm font-semibold bg-primary text-black hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+            >
+              {creatingPkg ? "Adding..." : "+ Add Plan"}
+            </button>
+          </div>
+        </form>
+
+        {/* Custom Packages Chip List (1:1 with renderAdminPackagesList) */}
+        <div className="pt-2 border-t border-glass-border">
+          {packages.length === 0 ? (
+            <p className="text-xs text-gray-400">
+              No custom packages created yet (base 15d / 30d / 90d / 180d
+              durations always available).
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {packages.map((pkg) => {
+                const parts: string[] = [pkg.durationKey];
+                if (pkg.price !== null)
+                  parts.push(`${pkg.price} ${pkg.currency}`);
+                if (pkg.offerText) parts.push(pkg.offerText);
+                if (pkg.badge) parts.push(`[${pkg.badge}]`);
+
+                return (
+                  <div
+                    key={pkg.id}
+                    className="inline-flex items-center gap-2 rounded-md border border-glass-border bg-white/5 px-2.5 py-1.5 text-xs text-white"
+                  >
+                    <span>{`${pkg.name} (${parts.join(" · ")})`}</span>
+                    <button
+                      type="button"
+                      title="Delete package"
+                      disabled={deletingPkgId === pkg.id}
+                      onClick={() => void handleDeletePackage(pkg.id)}
+                      className="h-5 w-5 inline-flex items-center justify-center rounded border ivac-badge-suspended text-xs font-bold leading-none hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
             </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                Severity
-              </label>
-              <select
-                value={announcementType}
-                onChange={(e) => setAnnouncementType(e.target.value as IvacAnnouncementType)}
-                className={inputCls}
-              >
-                {IVAC_ANNOUNCEMENT_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {capitalize(t)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Announcement Message
-            </label>
-            <textarea
-              rows={3}
-              value={announcementMessage}
-              onChange={(e) => setAnnouncementMessage(e.target.value)}
-              placeholder="Write a concise notice for IVAC SlotFast users..."
-              className={`${inputCls} resize-y`}
-            />
-          </div>
-        </div>
-
-        <div className="flex justify-end pt-2">
-          <button
-            type="submit"
-            disabled={saving}
-            className="bg-primary text-black font-bold py-2.5 px-6 rounded-lg hover:opacity-90 transition-opacity text-sm disabled:opacity-50 inline-flex items-center gap-2"
-          >
-            <i className={`fas ${saving ? "fa-circle-notch fa-spin" : "fa-save"}`}></i>
-            {saving ? "Saving..." : "Save Plans & Config"}
-          </button>
+          )}
         </div>
       </div>
-    </form>
+
+      {/* Panel 2: Promotional Offers, Community Links & Payment Settings (/app_config/general) */}
+      <div className="rounded-xl border border-glass-border bg-glass-bg p-4 sm:p-5 space-y-4">
+        <div className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+          Promotional Offers, Community Links &amp; Payment Settings (Firestore
+          /app_config/general)
+        </div>
+
+        <IvacAppConfigForm
+          key={configFormKey}
+          appConfig={appConfig}
+          onConfigSaved={onConfigSaved}
+          onToast={onToast}
+        />
+      </div>
+    </div>
   );
 }

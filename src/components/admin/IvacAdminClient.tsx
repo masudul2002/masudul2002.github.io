@@ -43,6 +43,9 @@ export default function IvacAdminClient({
   const [appConfig, setAppConfig] = useState<IvacAppConfig>(
     initialData.appConfig
   );
+  const [serverTimeMs, setServerTimeMs] = useState<number>(
+    initialData.serverTimeMs
+  );
 
   const [activeTab, setActiveTab] = useState<AdminTab>("users");
   const [refreshing, setRefreshing] = useState(false);
@@ -72,6 +75,23 @@ export default function IvacAdminClient({
     });
   }, []);
 
+  const handleDeviceCountChanged = useCallback(
+    (uid: string, activeCount: number, totalCount: number) => {
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.uid === uid
+            ? {
+                ...u,
+                activeDevicesCount: activeCount,
+                totalDevicesCount: totalCount,
+              }
+            : u
+        )
+      );
+    },
+    []
+  );
+
   const refreshAll = useCallback(async () => {
     setRefreshing(true);
     try {
@@ -93,6 +113,9 @@ export default function IvacAdminClient({
       if (Array.isArray(data.packages)) setPackages(data.packages);
       if (Array.isArray(data.requests)) setRequests(data.requests);
       if (data.appConfig) setAppConfig(data.appConfig);
+      if (typeof data.serverTimeMs === "number" && data.serverTimeMs > 0) {
+        setServerTimeMs(data.serverTimeMs);
+      }
     } catch (err: unknown) {
       showToast(
         "error",
@@ -104,11 +127,11 @@ export default function IvacAdminClient({
   }, [showToast]);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 pb-16 space-y-5">
-      {/* Header (Exact 1:1 with IVAC SlotFast Super Admin Dashboard) */}
+    <div className="max-w-6xl mx-auto px-3 sm:px-4 pb-16 space-y-5">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div className="space-y-1.5 min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
               Super Admin Dashboard
             </h1>
@@ -127,7 +150,7 @@ export default function IvacAdminClient({
                 : "Supabase Fallback"}
             </span>
           </div>
-          <p className="text-sm text-gray-400">
+          <p className="text-sm text-gray-400 leading-relaxed">
             Manage users, verify TrxID renewals, configure 15d/30d/90d/180d
             offers, and bind or revoke devices. User profiles &amp; PDFs stay
             strictly local.
@@ -138,7 +161,7 @@ export default function IvacAdminClient({
           type="button"
           disabled={refreshing}
           onClick={() => void refreshAll()}
-          className="h-9 px-4 rounded-md text-sm font-medium border border-glass-border bg-white/5 text-white hover:border-primary/60 hover:text-primary disabled:opacity-50 transition-colors shrink-0 cursor-pointer self-start"
+          className="h-10 sm:h-9 w-full sm:w-auto px-4 rounded-md text-sm font-medium border border-glass-border bg-white/5 text-white hover:border-primary/60 hover:text-primary disabled:opacity-50 transition-colors shrink-0 cursor-pointer"
         >
           {refreshing ? "Loading..." : "Refresh All"}
         </button>
@@ -170,19 +193,19 @@ export default function IvacAdminClient({
               : "ivac-badge-suspended"
           }`}
         >
-          <span>{toast.text}</span>
+          <span className="break-words">{toast.text}</span>
           <button
             type="button"
             onClick={() => setToast(null)}
             aria-label="Dismiss notification"
-            className="text-xs font-semibold opacity-80 hover:opacity-100 cursor-pointer"
+            className="h-7 w-7 inline-flex items-center justify-center rounded text-xs font-semibold opacity-80 hover:opacity-100 cursor-pointer shrink-0"
           >
             ✕
           </button>
         </div>
       )}
 
-      {/* 4 Compact KPI Summary Cards (Exact 1:1 with dashboard.html) */}
+      {/* 4 Compact KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl border border-glass-border bg-glass-bg p-3.5">
           <div className="text-xs font-medium text-gray-400">Total Users</div>
@@ -217,7 +240,7 @@ export default function IvacAdminClient({
         </div>
       </div>
 
-      {/* Exact 3 Compact Admin Navigation Tabs */}
+      {/* 3 Admin Navigation Tabs (Mobile-friendly tap targets) */}
       <div
         role="tablist"
         aria-label="IVAC SlotFast Admin sections"
@@ -228,7 +251,7 @@ export default function IvacAdminClient({
           role="tab"
           aria-selected={activeTab === "users"}
           onClick={() => setActiveTab("users")}
-          className={`h-9 px-3.5 rounded-md text-sm font-semibold border transition-colors cursor-pointer ${
+          className={`h-10 sm:h-9 px-3.5 rounded-md text-sm font-semibold border transition-colors cursor-pointer ${
             activeTab === "users"
               ? "bg-primary text-black border-primary"
               : "bg-white/5 text-gray-300 border-glass-border hover:text-white hover:border-primary/50"
@@ -242,7 +265,7 @@ export default function IvacAdminClient({
           role="tab"
           aria-selected={activeTab === "trx"}
           onClick={() => setActiveTab("trx")}
-          className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-md text-sm font-semibold border transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 h-10 sm:h-9 px-3.5 rounded-md text-sm font-semibold border transition-colors cursor-pointer ${
             activeTab === "trx"
               ? "bg-primary text-black border-primary"
               : "bg-white/5 text-gray-300 border-glass-border hover:text-white hover:border-primary/50"
@@ -265,7 +288,7 @@ export default function IvacAdminClient({
           role="tab"
           aria-selected={activeTab === "plans"}
           onClick={() => setActiveTab("plans")}
-          className={`h-9 px-3.5 rounded-md text-sm font-semibold border transition-colors cursor-pointer ${
+          className={`h-10 sm:h-9 px-3.5 rounded-md text-sm font-semibold border transition-colors cursor-pointer ${
             activeTab === "plans"
               ? "bg-primary text-black border-primary"
               : "bg-white/5 text-gray-300 border-glass-border hover:text-white hover:border-primary/50"
@@ -280,7 +303,9 @@ export default function IvacAdminClient({
         <IvacUsersPanel
           users={users}
           packages={packages}
+          serverTimeMs={serverTimeMs}
           onUserUpdated={handleUserUpdated}
+          onDeviceCountChanged={handleDeviceCountChanged}
           onRefreshAll={refreshAll}
           onToast={showToast}
         />

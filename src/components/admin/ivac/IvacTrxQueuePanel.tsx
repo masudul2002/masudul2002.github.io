@@ -128,12 +128,12 @@ export default function IvacTrxQueuePanel({
                 </div>
 
                 {req.status === "pending" && (
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
                     <button
                       type="button"
                       disabled={isRowBusy}
                       onClick={() => void handleReview(req, "approve")}
-                      className="h-8 px-3 rounded-md text-xs font-semibold bg-primary text-black hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+                      className="w-full sm:w-auto h-10 sm:h-8 px-3.5 rounded-md text-xs font-semibold bg-primary text-black hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
                     >
                       {busyId === `approve:${req.id}`
                         ? "Approving..."
@@ -152,14 +152,14 @@ export default function IvacTrxQueuePanel({
                       placeholder="Optional reject reason..."
                       maxLength={140}
                       disabled={isRowBusy}
-                      className="h-8 px-2.5 rounded-md text-xs bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary w-full sm:w-56"
+                      className="w-full sm:w-56 h-10 sm:h-8 px-3 rounded-md text-sm sm:text-xs bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
                     />
 
                     <button
                       type="button"
                       disabled={isRowBusy}
                       onClick={() => void handleReview(req, "reject")}
-                      className="h-8 px-3 rounded-md text-xs font-medium border ivac-badge-suspended hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+                      className="w-full sm:w-auto h-10 sm:h-8 px-3.5 rounded-md text-xs font-medium border ivac-badge-suspended hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
                     >
                       {busyId === `reject:${req.id}`
                         ? "Rejecting..."

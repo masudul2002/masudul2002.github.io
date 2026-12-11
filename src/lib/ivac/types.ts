@@ -9,6 +9,9 @@ import { z } from "zod";
  */
 
 export const MAIN_ADMIN_EMAIL = "admin.masudul@gmail.com";
+export const LIFETIME_PACKAGE_ID = "lifetime_admin";
+export const LIFETIME_PACKAGE_NAME = "Lifetime Admin";
+export const LIFETIME_EXPIRY_ISO = "2099-12-31T23:59:59.000Z";
 export const DEFAULT_FIREBASE_PROJECT_ID = "ivac-slotfast";
 export const DEFAULT_MAX_DEVICES = 1;
 export const EXTRA_DEVICE_PRICE_BDT = 1000;
@@ -121,7 +124,7 @@ export type IvacPaymentRequestStatus = (typeof PAYMENT_REQUEST_STATUSES)[number]
 
 export type IvacBackendProvider = "firebase-firestore" | "supabase-fallback";
 
-/** Exact Firestore /users/{uid} schema */
+/** Exact Firestore /users/{uid} schema (+ read-only computed device counts for UI) */
 export interface IvacUser {
   uid: string;
   email: string;
@@ -132,11 +135,38 @@ export interface IvacUser {
   planType: IvacPlanType | null;
   packageId: string | null;
   packageName: string | null;
-  maxDevices: number;
+  maxDevices: number | null;
+  activeDevicesCount: number;
+  totalDevicesCount: number;
   expiresAt: string | null;
   createdAt: string | null;
   updatedAt: string | null;
   updatedBy: string;
+}
+
+export function isMainAdminEmail(email: string | null | undefined): boolean {
+  return String(email ?? "").trim().toLowerCase() === MAIN_ADMIN_EMAIL;
+}
+
+export function isAdminAccount(user: Pick<IvacUser, "role" | "email">): boolean {
+  return user.role === "admin" || isMainAdminEmail(user.email);
+}
+
+export function isFarFutureExpiry(iso: string | null | undefined): boolean {
+  if (!iso) return false;
+  const d = new Date(iso);
+  return !Number.isNaN(d.getTime()) && d.getUTCFullYear() >= 2090;
+}
+
+export function isLifetimeAccount(
+  user: Pick<IvacUser, "role" | "email" | "packageId" | "packageName" | "expiresAt">
+): boolean {
+  if (isMainAdminEmail(user.email)) return true;
+  if (user.packageId === LIFETIME_PACKAGE_ID) return true;
+  if (user.packageName && user.packageName.toLowerCase().includes("lifetime")) return true;
+  if (isFarFutureExpiry(user.expiresAt)) return true;
+  if (user.role === "admin" && !user.expiresAt) return true;
+  return false;
 }
 
 /** Exact Firestore /users/{uid}/devices/{deviceId} schema */
@@ -295,7 +325,9 @@ export const updateUserLicenseSchema = z.object({
   packageId: z.string().trim().max(100).nullable().optional(),
   packageName: z.string().trim().max(120).nullable().optional(),
   extendExisting: z.boolean().optional().default(false),
-  maxDevices: z.number().int().min(1).max(20).optional(),
+  maxDevices: z.number().int().min(1).max(20).nullable().optional(),
+  lifetimeAdmin: z.boolean().optional(),
+  role: z.enum(["user", "admin"]).optional(),
 });
 
 export const bindDeviceSchema = z.object({

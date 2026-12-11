@@ -22,6 +22,10 @@ import {
   DEFAULT_APP_CONFIG,
   DEFAULT_CHECKOUT_URL,
   DEFAULT_FIREBASE_PROJECT_ID,
+  isMainAdminEmail,
+  LIFETIME_EXPIRY_ISO,
+  LIFETIME_PACKAGE_ID,
+  LIFETIME_PACKAGE_NAME,
   MAIN_ADMIN_EMAIL,
   normalizeOptionalHttpsUrl,
   normalizePlanType,
@@ -246,24 +250,42 @@ export async function fetchIvacAdminDashboard(
   if (trxRes.error) throw new Error(trxRes.error.message);
   if (cfgRes.error) throw new Error(cfgRes.error.message);
 
-  const users: IvacUser[] = ((usersRes.data ?? []) as SbUserRow[]).map((r) => ({
-    uid: r.uid,
-    email: r.email,
-    displayName: r.name,
-    photoURL: "",
-    role: r.role === "admin" ? "admin" : "user",
-    status: normalizeUserStatus(r.status),
-    planType: normalizePlanType(r.plan),
-    packageId: null,
-    packageName: normalizePlanType(r.plan)
-      ? SUBSCRIPTION_PLANS[normalizePlanType(r.plan)!].label
-      : null,
-    maxDevices: Math.max(1, r.max_devices ?? 1),
-    expiresAt: r.subscription_expires_at,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-    updatedBy: "",
-  }));
+  const users: IvacUser[] = ((usersRes.data ?? []) as SbUserRow[]).map((r) => {
+    const devs = parseSbDevices(r.devices);
+    const activeDevicesCount = devs.filter((d) => d.active && !d.revoked).length;
+    const role: "user" | "admin" =
+      r.role === "admin" || isMainAdminEmail(r.email) ? "admin" : "user";
+    const isLifetime =
+      r.plan === "lifetime" ||
+      r.plan === LIFETIME_PACKAGE_ID ||
+      (role === "admin" && !r.subscription_expires_at);
+    const planType = normalizePlanType(r.plan);
+    return {
+      uid: r.uid,
+      email: r.email,
+      displayName: r.name,
+      photoURL: "",
+      role,
+      status: normalizeUserStatus(r.status),
+      planType,
+      packageId: isLifetime ? LIFETIME_PACKAGE_ID : null,
+      packageName: isLifetime
+        ? LIFETIME_PACKAGE_NAME
+        : planType
+          ? SUBSCRIPTION_PLANS[planType].label
+          : null,
+      maxDevices:
+        role === "admin" && (r.max_devices === null || r.max_devices === undefined)
+          ? null
+          : Math.max(1, r.max_devices ?? 1),
+      activeDevicesCount,
+      totalDevicesCount: devs.length,
+      expiresAt: r.subscription_expires_at,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      updatedBy: "",
+    };
+  });
 
   const requests: IvacPaymentRequest[] = ((trxRes.data ?? []) as SbTrxRow[]).map((r) => ({
     id: r.id,
@@ -329,20 +351,31 @@ export async function adminUpdateUserLicense(
   const cleanStatus = (input.status ?? "").trim().toLowerCase();
   const patch: Record<string, unknown> = {};
 
-  if (cleanStatus) patch.status = cleanStatus;
-  if (input.maxDevices !== undefined) patch.max_devices = input.maxDevices;
+  if (input.lifetimeAdmin) {
+    patch.role = "admin";
+    patch.status = "active";
+    patch.plan = "lifetime";
+    patch.subscription_expires_at = isMainAdminEmail(row.email)
+      ? null
+      : LIFETIME_EXPIRY_ISO;
+    patch.max_devices = null;
+  } else {
+    if (input.role) patch.role = input.role;
+    if (cleanStatus) patch.status = cleanStatus;
+    if (input.maxDevices !== undefined) patch.max_devices = input.maxDevices;
 
-  if (cleanStatus === "active") {
-    const validPlan = normalizePlanType(input.planType);
-    if (!validPlan) throw new Error("Choose a valid plan duration: 15d, 30d, 90d, or 180d.");
-    const durationMs = SUBSCRIPTION_PLANS[validPlan].days * 24 * 60 * 60 * 1000;
-    const prevMs = row.subscription_expires_at ? Date.parse(row.subscription_expires_at) : NaN;
-    const baseMs =
-      input.extendExisting && Number.isFinite(prevMs) && prevMs > nowMs ? prevMs : nowMs;
-    patch.plan = validPlan;
-    patch.subscription_expires_at = new Date(baseMs + durationMs).toISOString();
-  } else if (cleanStatus === "expired") {
-    patch.subscription_expires_at = nowIso;
+    if (cleanStatus === "active") {
+      const validPlan = normalizePlanType(input.planType);
+      if (!validPlan) throw new Error("Choose a valid plan duration: 15d, 30d, 90d, or 180d.");
+      const durationMs = SUBSCRIPTION_PLANS[validPlan].days * 24 * 60 * 60 * 1000;
+      const prevMs = row.subscription_expires_at ? Date.parse(row.subscription_expires_at) : NaN;
+      const baseMs =
+        input.extendExisting && Number.isFinite(prevMs) && prevMs > nowMs ? prevMs : nowMs;
+      patch.plan = validPlan;
+      patch.subscription_expires_at = new Date(baseMs + durationMs).toISOString();
+    } else if (cleanStatus === "expired") {
+      patch.subscription_expires_at = nowIso;
+    }
   }
 
   const { data: updated, error: updErr } = await supabase
@@ -354,29 +387,42 @@ export async function adminUpdateUserLicense(
   if (updErr || !updated) throw new Error(updErr?.message || "Update failed.");
 
   const u = updated as SbUserRow;
+  const devs = parseSbDevices(u.devices);
+  const activeDevicesCount = devs.filter((d) => d.active && !d.revoked).length;
   const planKey = normalizePlanType(u.plan);
+  const role: "user" | "admin" =
+    u.role === "admin" || isMainAdminEmail(u.email) ? "admin" : "user";
+  const isLifetime = input.lifetimeAdmin || u.plan === "lifetime";
   return {
     user: {
       uid: u.uid,
       email: u.email,
       displayName: u.name,
       photoURL: "",
-      role: u.role === "admin" ? "admin" : "user",
+      role,
       status: normalizeUserStatus(u.status),
       planType: planKey,
-      packageId: input.packageId ?? null,
-      packageName: input.packageName ?? (planKey ? SUBSCRIPTION_PLANS[planKey].label : null),
-      maxDevices: Math.max(1, u.max_devices ?? 1),
+      packageId: isLifetime ? LIFETIME_PACKAGE_ID : (input.packageId ?? null),
+      packageName: isLifetime
+        ? LIFETIME_PACKAGE_NAME
+        : (input.packageName ?? (planKey ? SUBSCRIPTION_PLANS[planKey].label : null)),
+      maxDevices:
+        role === "admin" && (u.max_devices === null || u.max_devices === undefined)
+          ? null
+          : Math.max(1, u.max_devices ?? 1),
+      activeDevicesCount,
+      totalDevicesCount: devs.length,
       expiresAt: u.subscription_expires_at,
       createdAt: u.created_at,
       updatedAt: u.updated_at,
       updatedBy: adminEmail,
     },
-    message:
-      cleanStatus === "active"
+    message: input.lifetimeAdmin
+      ? `Assigned Permanent Lifetime Admin to ${u.email || u.uid}.`
+      : cleanStatus === "active"
         ? `${input.extendExisting ? "Extended" : "Activated"} (${input.packageName ?? planKey})`
         : input.maxDevices !== undefined && !cleanStatus
-          ? `Device limit updated (${input.maxDevices})`
+          ? `Device limit updated (${input.maxDevices ?? "Unlimited"})`
           : `User marked ${cleanStatus}`,
   };
 }

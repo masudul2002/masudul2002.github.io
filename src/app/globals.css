@@ -179,6 +179,135 @@ html.light .ivac-badge-suspended {
   border-color: #fecaca;
   color: #b91c1c;
 }
+
+/* ===== IVAC SlotFast Package Color-Coding & Admin Card Tokens (Dark + Light) ===== */
+.ivac-plan-15d {
+  background-color: rgba(14, 165, 233, 0.14);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+.ivac-plan-30d {
+  background-color: rgba(99, 102, 241, 0.16);
+  border-color: rgba(129, 140, 248, 0.38);
+  color: #a5b4fc;
+}
+.ivac-plan-90d {
+  background-color: rgba(168, 85, 247, 0.16);
+  border-color: rgba(192, 132, 252, 0.38);
+  color: #d8b4fe;
+}
+.ivac-plan-180d {
+  background-color: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.38);
+  color: #6ee7b7;
+}
+.ivac-plan-lifetime {
+  background-color: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.42);
+  color: #fcd34d;
+}
+.ivac-plan-none {
+  background-color: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #cbd5e1;
+}
+
+.ivac-card-15d { border-left: 3px solid #38bdf8; }
+.ivac-card-30d { border-left: 3px solid #6366f1; }
+.ivac-card-90d { border-left: 3px solid #a855f7; }
+.ivac-card-180d { border-left: 3px solid #10b981; }
+.ivac-card-none { border-left: 3px solid rgba(148, 163, 184, 0.35); }
+.ivac-card-admin {
+  border-left: 3px solid #f59e0b;
+  border-color: rgba(245, 158, 11, 0.38);
+  background-color: rgba(245, 158, 11, 0.05);
+}
+
+.ivac-dot-15d { background-color: #38bdf8; }
+.ivac-dot-30d { background-color: #6366f1; }
+.ivac-dot-90d { background-color: #a855f7; }
+.ivac-dot-180d { background-color: #10b981; }
+.ivac-dot-lifetime { background-color: #f59e0b; }
+
+.ivac-device-pill {
+  background-color: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+}
+.ivac-device-pill-full {
+  background-color: rgba(14, 165, 233, 0.14);
+  border-color: rgba(56, 189, 248, 0.38);
+  color: #7dd3fc;
+}
+.ivac-device-pill-over {
+  background-color: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.42);
+  color: #fcd34d;
+}
+
+html.light .ivac-plan-15d {
+  background-color: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0369a1;
+}
+html.light .ivac-plan-30d {
+  background-color: #eef2ff;
+  border-color: #a5b4fc;
+  color: #3730a3;
+}
+html.light .ivac-plan-90d {
+  background-color: #f5f3ff;
+  border-color: #c4b5fd;
+  color: #5b21b6;
+}
+html.light .ivac-plan-180d {
+  background-color: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #047857;
+}
+html.light .ivac-plan-lifetime {
+  background-color: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+html.light .ivac-plan-none {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+html.light .ivac-card-15d { border-left-color: #0284c7 !important; }
+html.light .ivac-card-30d { border-left-color: #4f46e5 !important; }
+html.light .ivac-card-90d { border-left-color: #7c3aed !important; }
+html.light .ivac-card-180d { border-left-color: #059669 !important; }
+html.light .ivac-card-none { border-left-color: #94a3b8 !important; }
+html.light .ivac-card-admin {
+  border-left-color: #d97706 !important;
+  border-color: #fcd34d !important;
+  background-color: rgba(255, 251, 235, 0.88) !important;
+}
+
+html.light .ivac-dot-15d { background-color: #0284c7; }
+html.light .ivac-dot-30d { background-color: #4f46e5; }
+html.light .ivac-dot-90d { background-color: #7c3aed; }
+html.light .ivac-dot-180d { background-color: #059669; }
+html.light .ivac-dot-lifetime { background-color: #d97706; }
+
+html.light .ivac-device-pill {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+html.light .ivac-device-pill-full {
+  background-color: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0369a1;
+}
+html.light .ivac-device-pill-over {
+  background-color: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+}
 html.light input::placeholder,
 html.light textarea::placeholder {
   color: #64748b !important;

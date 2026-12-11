@@ -3,6 +3,10 @@ import {
   DEFAULT_APP_CONFIG,
   DEFAULT_CHECKOUT_URL,
   DEFAULT_FIREBASE_PROJECT_ID,
+  isMainAdminEmail,
+  LIFETIME_EXPIRY_ISO,
+  LIFETIME_PACKAGE_ID,
+  LIFETIME_PACKAGE_NAME,
   MAIN_ADMIN_EMAIL,
   normalizeOptionalHttpsUrl,
   normalizePlanType,
@@ -336,21 +340,36 @@ function nullableStr(v: unknown): string | null {
   return typeof v === "string" && v.trim() ? v.trim() : null;
 }
 
-function parseUserDoc(doc: FirestoreDoc): IvacUser {
+function parseUserDoc(
+  doc: FirestoreDoc,
+  counts?: { active: number; total: number }
+): IvacUser {
   const data = fromFirestoreFields(doc.fields);
   const uidFromName = String(doc.name ?? "").split("/").pop() ?? "";
-  const rawMax = Number(data.maxDevices);
+  const email = str(data.email);
+  const role: "user" | "admin" =
+    data.role === "admin" || isMainAdminEmail(email) ? "admin" : "user";
+  const rawMax = data.maxDevices === null || data.maxDevices === undefined ? null : Number(data.maxDevices);
+  const maxDevices: number | null =
+    rawMax !== null && Number.isInteger(rawMax) && rawMax >= 1
+      ? rawMax
+      : role === "admin" && data.maxDevices === null
+        ? null
+        : 1;
+
   return {
     uid: str(data.uid) || uidFromName,
-    email: str(data.email),
+    email,
     displayName: str(data.displayName),
     photoURL: str(data.photoURL),
-    role: data.role === "admin" ? "admin" : "user",
+    role,
     status: normalizeUserStatus(data.status),
     planType: normalizePlanType(data.planType),
     packageId: nullableStr(data.packageId),
     packageName: nullableStr(data.packageName),
-    maxDevices: Number.isInteger(rawMax) && rawMax >= 1 ? rawMax : 1,
+    maxDevices,
+    activeDevicesCount: counts?.active ?? 0,
+    totalDevicesCount: counts?.total ?? 0,
     expiresAt: nullableStr(data.expiresAt),
     createdAt: nullableStr(data.createdAt),
     updatedAt: nullableStr(data.updatedAt),
@@ -433,11 +452,89 @@ function parseAppConfigData(data: Record<string, unknown> | null): IvacAppConfig
 // Exact 1:1 Firestore Admin Operations (Ported from src/auth.js)
 // ---------------------------------------------------------------------------
 
+/**
+ * Fetch active/total device counts per user UID via a single collectionGroup runQuery
+ * on `devices` (no composite index required), falling back to bounded per-user list calls.
+ */
+async function firestoreCountDevicesByUser(
+  cfg: FirestoreServiceAccountConfig,
+  uids: string[]
+): Promise<Map<string, { active: number; total: number }>> {
+  const map = new Map<string, { active: number; total: number }>();
+  if (uids.length === 0) return map;
+
+  try {
+    const queryUrl = `${FIRESTORE_BASE}/projects/${encodeURIComponent(cfg.projectId)}/databases/(default)/documents:runQuery`;
+    const res = await firestoreFetch(cfg, queryUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: "devices", allDescendants: true }],
+          select: {
+            fields: [{ fieldPath: "active" }, { fieldPath: "revoked" }],
+          },
+        },
+      }),
+    });
+
+    if (res.ok && Array.isArray(res.json)) {
+      const rows = res.json as Array<{ document?: FirestoreDoc }>;
+      for (const row of rows) {
+        const doc = row.document;
+        if (!doc?.name) continue;
+        // Path format: projects/{p}/databases/(default)/documents/users/{uid}/devices/{deviceId}
+        const match = /\/documents\/users\/([^/]+)\/devices\/[^/]+$/.exec(doc.name);
+        if (!match) continue;
+        const uid = decodeURIComponent(match[1]);
+        const fields = fromFirestoreFields(doc.fields);
+        const isActive = fields.active !== false && fields.revoked !== true;
+        const prev = map.get(uid) ?? { active: 0, total: 0 };
+        prev.total += 1;
+        if (isActive) prev.active += 1;
+        map.set(uid, prev);
+      }
+      return map;
+    }
+  } catch {
+    // Fall back to bounded parallel reads below
+  }
+
+  // Fallback: bounded concurrency per-user device counts
+  const batchSize = 8;
+  for (let i = 0; i < uids.length; i += batchSize) {
+    const chunk = uids.slice(i, i + batchSize);
+    await Promise.all(
+      chunk.map(async (uid) => {
+        try {
+          const devs = await firestoreAdminListUserDevices(cfg, uid);
+          const active = devs.filter((d) => d.active && !d.revoked).length;
+          map.set(uid, { active, total: devs.length });
+        } catch {
+          // Ignore individual failures so user list still loads cleanly
+        }
+      })
+    );
+  }
+
+  return map;
+}
+
 export async function firestoreAdminListUsers(
   cfg: FirestoreServiceAccountConfig
 ): Promise<{ users: IvacUser[]; serverTimeMs: number }> {
   const { docs, serverTimeMs } = await firestoreListCollectionAll(cfg, "users", 200);
-  const users = docs.map(parseUserDoc);
+  const rawUsers = docs.map((d) => parseUserDoc(d));
+  const countsMap = await firestoreCountDevicesByUser(
+    cfg,
+    rawUsers.map((u) => u.uid)
+  );
+  const users = rawUsers.map((u) => {
+    const counts = countsMap.get(u.uid);
+    return counts
+      ? { ...u, activeDevicesCount: counts.active, totalDevicesCount: counts.total }
+      : u;
+  });
   users.sort((a, b) => String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")));
   return { users, serverTimeMs };
 }
@@ -458,61 +555,83 @@ export async function firestoreAdminUpdateUserLicense(
   }
   const nowMs = existing.serverTimeMs || Date.now();
   const nowIso = new Date(nowMs).toISOString();
+  const existingEmail = str(existing.data?.email);
 
   const patch: Record<string, unknown> = {
     updatedAt: nowIso,
     updatedBy: adminEmail || MAIN_ADMIN_EMAIL,
   };
 
-  if (cleanStatus) {
-    patch.status = cleanStatus;
-  }
-
-  if (input.maxDevices !== undefined) {
-    patch.maxDevices = input.maxDevices;
-  }
-
-  if (cleanStatus === "active") {
-    const validPlan = normalizePlanType(input.planType);
-    if (!validPlan) {
-      throw new Error("Choose a valid plan duration: 15d, 30d, 90d, or 180d.");
+  if (input.lifetimeAdmin) {
+    // Permanent / Lifetime Admin assignment — strictly compliant with firestore.rules
+    patch.role = "admin";
+    patch.status = "active";
+    patch.planType = null;
+    patch.packageId = LIFETIME_PACKAGE_ID;
+    patch.packageName = LIFETIME_PACKAGE_NAME;
+    patch.expiresAt = isMainAdminEmail(existingEmail) ? null : LIFETIME_EXPIRY_ISO;
+    patch.maxDevices = null;
+  } else {
+    if (input.role) {
+      patch.role = input.role;
     }
-    const durationMs = SUBSCRIPTION_PLANS[validPlan].days * 24 * 60 * 60 * 1000;
-    const prevExpStr = nullableStr(existing.data?.expiresAt);
-    const prevExpMs = prevExpStr ? Date.parse(prevExpStr) : NaN;
-    const baseMs =
-      input.extendExisting && Number.isFinite(prevExpMs) && prevExpMs > nowMs
-        ? prevExpMs
-        : nowMs;
-    patch.planType = validPlan;
-    patch.packageId = input.packageId ? input.packageId.trim() : null;
-    patch.packageName = input.packageName
-      ? input.packageName.trim()
-      : SUBSCRIPTION_PLANS[validPlan].label;
-    patch.expiresAt = new Date(baseMs + durationMs).toISOString();
-  } else if (cleanStatus === "expired") {
-    patch.expiresAt = nowIso;
+
+    if (cleanStatus) {
+      patch.status = cleanStatus;
+    }
+
+    if (input.maxDevices !== undefined) {
+      patch.maxDevices = input.maxDevices;
+    }
+
+    if (cleanStatus === "active") {
+      const validPlan = normalizePlanType(input.planType);
+      if (!validPlan) {
+        throw new Error("Choose a valid plan duration: 15d, 30d, 90d, or 180d.");
+      }
+      const durationMs = SUBSCRIPTION_PLANS[validPlan].days * 24 * 60 * 60 * 1000;
+      const prevExpStr = nullableStr(existing.data?.expiresAt);
+      const prevExpMs = prevExpStr ? Date.parse(prevExpStr) : NaN;
+      const baseMs =
+        input.extendExisting && Number.isFinite(prevExpMs) && prevExpMs > nowMs
+          ? prevExpMs
+          : nowMs;
+      patch.planType = validPlan;
+      patch.packageId = input.packageId ? input.packageId.trim() : null;
+      patch.packageName = input.packageName
+        ? input.packageName.trim()
+        : SUBSCRIPTION_PLANS[validPlan].label;
+      patch.expiresAt = new Date(baseMs + durationMs).toISOString();
+    } else if (cleanStatus === "expired") {
+      patch.expiresAt = nowIso;
+    }
   }
 
   // Strictly non-destructive partial PATCH: ONLY updates fields in patch, preserving
   // email, displayName, photoURL, role, createdAt, subscription fields, and /devices subcollection.
   const fieldMask = Object.keys(patch);
-  const updated = await firestorePatchDoc(cfg, userPath, patch, fieldMask, {
-    requireExists: true,
-  });
+  const [updated, devices] = await Promise.all([
+    firestorePatchDoc(cfg, userPath, patch, fieldMask, { requireExists: true }),
+    firestoreAdminListUserDevices(cfg, cleanUid).catch(() => [] as IvacDevice[]),
+  ]);
   const mergedDoc: FirestoreDoc = {
     name: `projects/${cfg.projectId}/databases/(default)/documents/${userPath}`,
     fields: toFirestoreFields({ ...(existing.data ?? {}), ...updated.data, uid: cleanUid }),
   };
 
-  const message =
-    cleanStatus === "active"
+  const activeCount = devices.filter((d) => d.active && !d.revoked).length;
+  const message = input.lifetimeAdmin
+    ? `Assigned Permanent Lifetime Admin to ${existingEmail || cleanUid}.`
+    : cleanStatus === "active"
       ? `${input.extendExisting ? "Extended" : "Activated"} (${String(patch.packageName)} · ${String(patch.planType)})`
       : input.maxDevices !== undefined && !cleanStatus
-        ? `Device limit updated (${input.maxDevices})`
+        ? `Device limit updated (${input.maxDevices ?? "Unlimited"})`
         : `User marked ${cleanStatus}`;
 
-  return { user: parseUserDoc(mergedDoc), message };
+  return {
+    user: parseUserDoc(mergedDoc, { active: activeCount, total: devices.length }),
+    message,
+  };
 }
 
 export async function firestoreAdminListUserDevices(

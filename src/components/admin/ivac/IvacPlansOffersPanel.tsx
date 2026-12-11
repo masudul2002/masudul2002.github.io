@@ -150,7 +150,7 @@ function IvacAppConfigForm({
           value={announcementBadge}
           onChange={(e) => setAnnouncementBadge(e.target.value)}
           placeholder="e.g. 🔥 POPULAR / OFFER"
-          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+          className="w-full h-10 sm:h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
         />
       </div>
 
@@ -167,7 +167,7 @@ function IvacAppConfigForm({
           value={announcementTitle}
           onChange={(e) => setAnnouncementTitle(e.target.value)}
           placeholder="e.g. Limited-Time SlotFast Discount"
-          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+          className="w-full h-10 sm:h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
         />
       </div>
 
@@ -184,7 +184,7 @@ function IvacAppConfigForm({
           value={announcementText}
           onChange={(e) => setAnnouncementText(e.target.value)}
           placeholder="e.g. Save 20% on 90d & 180d plans — submit TrxID below for instant activation."
-          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+          className="w-full h-10 sm:h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
         />
       </div>
 
@@ -219,7 +219,7 @@ function IvacAppConfigForm({
           onChange={(e) => setCheckoutUrl(e.target.value)}
           placeholder="https://..."
           spellCheck={false}
-          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+          className="w-full h-10 sm:h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
         />
       </div>
 
@@ -237,7 +237,7 @@ function IvacAppConfigForm({
           max={20}
           value={defaultDeviceLimit}
           onChange={(e) => setDefaultDeviceLimit(e.target.value)}
-          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white focus:outline-none focus:border-primary"
+          className="w-full h-10 sm:h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white focus:outline-none focus:border-primary"
         />
       </div>
 
@@ -255,7 +255,7 @@ function IvacAppConfigForm({
           onChange={(e) => setTelegramChannelUrl(e.target.value)}
           placeholder="https://t.me/IVACSlotFast"
           spellCheck={false}
-          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+          className="w-full h-10 sm:h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
         />
       </div>
 
@@ -273,7 +273,7 @@ function IvacAppConfigForm({
           onChange={(e) => setTelegramGroupUrl(e.target.value)}
           placeholder="https://t.me/..."
           spellCheck={false}
-          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+          className="w-full h-10 sm:h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
         />
       </div>
 
@@ -291,7 +291,7 @@ function IvacAppConfigForm({
           onChange={(e) => setWhatsappCommunityUrl(e.target.value)}
           placeholder="https://chat.whatsapp.com/..."
           spellCheck={false}
-          className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+          className="w-full h-10 sm:h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
         />
       </div>
 
@@ -299,7 +299,7 @@ function IvacAppConfigForm({
         <button
           type="submit"
           disabled={savingConfig}
-          className="h-9 px-4 rounded-md text-sm font-semibold bg-primary text-black hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+          className="w-full sm:w-auto h-10 sm:h-9 px-4 rounded-md text-sm font-semibold bg-primary text-black hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
         >
           {savingConfig
             ? "Saving..."
@@ -434,7 +434,7 @@ export default function IvacPlansOffersPanel({
               onChange={(e) => setPkgName(e.target.value)}
               placeholder="e.g. Monthly Pro"
               spellCheck={false}
-              className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+              className="w-full h-10 sm:h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
             />
           </div>
 
@@ -449,7 +449,7 @@ export default function IvacPlansOffersPanel({
               id="adminPkgDurationSelect"
               value={pkgDuration}
               onChange={(e) => setPkgDuration(e.target.value as IvacPlanType)}
-              className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white focus:outline-none focus:border-primary"
+              className="w-full h-10 sm:h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white focus:outline-none focus:border-primary"
             >
               {SUPPORTED_PLAN_IDS.map((id) => (
                 <option key={id} value={id}>
@@ -474,7 +474,7 @@ export default function IvacPlansOffersPanel({
               value={pkgPrice}
               onChange={(e) => setPkgPrice(e.target.value)}
               placeholder="e.g. 499"
-              className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+              className="w-full h-10 sm:h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
             />
           </div>
 
@@ -492,7 +492,7 @@ export default function IvacPlansOffersPanel({
               value={pkgCurrency}
               onChange={(e) => setPkgCurrency(e.target.value)}
               placeholder="BDT"
-              className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+              className="w-full h-10 sm:h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
             />
           </div>
 
@@ -510,7 +510,7 @@ export default function IvacPlansOffersPanel({
               onChange={(e) => setPkgOffer(e.target.value)}
               placeholder="e.g. Save 20% · Priority support"
               spellCheck={false}
-              className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
+              className="w-full h-10 sm:h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white placeholder:text-gray-500 focus:outline-none focus:border-primary"
             />
           </div>
 
@@ -525,7 +525,7 @@ export default function IvacPlansOffersPanel({
               id="adminPkgBadgeSelect"
               value={pkgBadge}
               onChange={(e) => setPkgBadge(e.target.value)}
-              className="w-full h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white focus:outline-none focus:border-primary"
+              className="w-full h-10 sm:h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white focus:outline-none focus:border-primary"
             >
               {PACKAGE_BADGE_OPTIONS.map((opt) => (
                 <option key={opt.value || "none"} value={opt.value}>
@@ -539,7 +539,7 @@ export default function IvacPlansOffersPanel({
             <button
               type="submit"
               disabled={creatingPkg}
-              className="w-full h-9 px-4 rounded-md text-sm font-semibold bg-primary text-black hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+              className="w-full h-10 sm:h-9 px-4 rounded-md text-sm font-semibold bg-primary text-black hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
             >
               {creatingPkg ? "Adding..." : "+ Add Plan"}
             </button>

@@ -61,6 +61,17 @@ export default function IvacAdminClient({
     setToast({ type, text });
   }, []);
 
+  const handleUserUpdated = useCallback((updatedUser: IvacUser) => {
+    if (!updatedUser || !updatedUser.uid) return;
+    setUsers((prev) => {
+      const idx = prev.findIndex((u) => u.uid === updatedUser.uid);
+      if (idx === -1) return [updatedUser, ...prev];
+      const next = [...prev];
+      next[idx] = updatedUser;
+      return next;
+    });
+  }, []);
+
   const refreshAll = useCallback(async () => {
     setRefreshing(true);
     try {
@@ -78,9 +89,9 @@ export default function IvacAdminClient({
       setProvider(data.provider);
       setProviderLabel(data.providerLabel);
       setProjectId(data.projectId);
-      setUsers(Array.isArray(data.users) ? data.users : []);
-      setPackages(Array.isArray(data.packages) ? data.packages : []);
-      setRequests(Array.isArray(data.requests) ? data.requests : []);
+      if (Array.isArray(data.users)) setUsers(data.users);
+      if (Array.isArray(data.packages)) setPackages(data.packages);
+      if (Array.isArray(data.requests)) setRequests(data.requests);
       if (data.appConfig) setAppConfig(data.appConfig);
     } catch (err: unknown) {
       showToast(
@@ -269,6 +280,7 @@ export default function IvacAdminClient({
         <IvacUsersPanel
           users={users}
           packages={packages}
+          onUserUpdated={handleUserUpdated}
           onRefreshAll={refreshAll}
           onToast={showToast}
         />

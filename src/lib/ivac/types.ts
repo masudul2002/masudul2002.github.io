@@ -311,6 +311,15 @@ export const setDeviceRevokedSchema = z.object({
   revoked: z.boolean(),
 });
 
+export const removeDeviceSchema = z
+  .object({
+    deviceId: z.string().trim().min(1).max(128).optional(),
+    resetAll: z.boolean().optional().default(false),
+  })
+  .refine((d) => d.resetAll || Boolean(d.deviceId), {
+    message: "Provide a deviceId to unbind or set resetAll: true.",
+  });
+
 export const createPackageSchema = z.object({
   name: z.string().trim().max(120).optional().default(""),
   durationKey: z.enum(SUPPORTED_PLAN_IDS),
@@ -351,6 +360,7 @@ export const saveAppConfigSchema = z.object({
 export type UpdateUserLicenseInput = z.infer<typeof updateUserLicenseSchema>;
 export type BindDeviceInput = z.infer<typeof bindDeviceSchema>;
 export type SetDeviceRevokedInput = z.infer<typeof setDeviceRevokedSchema>;
+export type RemoveDeviceInput = z.infer<typeof removeDeviceSchema>;
 export type CreatePackageInput = z.infer<typeof createPackageSchema>;
 export type ReviewPaymentRequestInput = z.infer<typeof reviewPaymentRequestSchema>;
 export type SaveAppConfigInput = z.infer<typeof saveAppConfigSchema>;

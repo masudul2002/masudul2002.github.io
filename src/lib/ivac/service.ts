@@ -9,6 +9,8 @@ import {
   firestoreAdminListPaymentRequests,
   firestoreAdminListUserDevices,
   firestoreAdminListUsers,
+  firestoreAdminRemoveUserDevice,
+  firestoreAdminResetUserDevices,
   firestoreAdminReviewPaymentRequest,
   firestoreAdminSaveAppConfig,
   firestoreAdminSetDeviceRevoked,
@@ -452,6 +454,49 @@ export async function adminSetDeviceRevoked(
   if (error) throw new Error(error.message);
   return {
     message: revoked ? `Device ${deviceId} revoked.` : `Device ${deviceId} restored.`,
+  };
+}
+
+export async function adminRemoveUserDevice(
+  supabase: SupabaseClient,
+  uid: string,
+  deviceId: string
+): Promise<{ message: string }> {
+  const fb = getFirestoreServiceAccountConfig();
+  if (fb) return firestoreAdminRemoveUserDevice(fb, uid, deviceId);
+
+  const current = await adminListUserDevices(supabase, uid);
+  const next = current.filter((d) => d.deviceId !== deviceId);
+  const { error } = await supabase
+    .from("ivac_users")
+    .update({ devices: next, device_id: next[0]?.deviceId ?? "" })
+    .eq("uid", uid);
+  if (error) throw new Error(error.message);
+  return {
+    message: `Device ${deviceId} unbound. User account and subscription preserved.`,
+  };
+}
+
+export async function adminResetUserDevices(
+  supabase: SupabaseClient,
+  uid: string
+): Promise<{ removedCount: number; message: string }> {
+  const fb = getFirestoreServiceAccountConfig();
+  if (fb) return firestoreAdminResetUserDevices(fb, uid);
+
+  const current = await adminListUserDevices(supabase, uid);
+  const { error } = await supabase
+    .from("ivac_users")
+    .update({ devices: [], device_id: "" })
+    .eq("uid", uid);
+  if (error) throw new Error(error.message);
+  const removedCount = current.length;
+  return {
+    removedCount,
+    message:
+      removedCount > 0
+        ? `Reset ${removedCount} bound device${removedCount === 1 ? "" : "s"}. User account preserved.`
+        : "No bound devices to reset. User account preserved.",
   };
 }
 

@@ -16,6 +16,7 @@ import {
 interface IvacUsersPanelProps {
   users: IvacUser[];
   packages: IvacPackage[];
+  onUserUpdated: (updatedUser: IvacUser) => void;
   onRefreshAll: () => Promise<void>;
   onToast: (type: "success" | "error", text: string) => void;
 }
@@ -84,6 +85,8 @@ function getPlanSummary(user: IvacUser): string {
 interface UserCardProps {
   user: IvacUser;
   packages: IvacPackage[];
+  onUserUpdated: (updatedUser: IvacUser) => void;
+  onEnsureStatusVisible: (nextStatus: IvacUserStatus) => void;
   onRefreshAll: () => Promise<void>;
   onToast: (type: "success" | "error", text: string) => void;
 }
@@ -91,6 +94,8 @@ interface UserCardProps {
 function IvacUserCard({
   user,
   packages,
+  onUserUpdated,
+  onEnsureStatusVisible,
   onRefreshAll,
   onToast,
 }: UserCardProps) {
@@ -140,12 +145,19 @@ function IvacUserCard({
       );
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
+        user?: IvacUser;
         message?: string;
         error?: string;
       };
       if (!res.ok) {
         onToast("error", data.error || "Update failed.");
         return;
+      }
+      if (data.user) {
+        onUserUpdated(data.user);
+        onEnsureStatusVisible(data.user.status);
+      } else if (payload.status) {
+        onEnsureStatusVisible(payload.status);
       }
       onToast("success", customSuccessMessage || data.message || "Updated.");
       await onRefreshAll();
@@ -267,6 +279,7 @@ function IvacUserCard({
         }
       );
       const data = (await res.json().catch(() => ({}))) as {
+        devices?: IvacDevice[];
         message?: string;
         error?: string;
       };
@@ -274,12 +287,85 @@ function IvacUserCard({
         onToast("error", data.error || "Failed to update device.");
         return;
       }
+      if (Array.isArray(data.devices)) {
+        setDevices(data.devices);
+      } else {
+        await loadUserDevices();
+      }
       onToast("success", data.message || "Device updated.");
-      await loadUserDevices();
     } catch (err: unknown) {
       onToast(
         "error",
         err instanceof Error ? err.message : "Failed to update device."
+      );
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleRemoveDevice(deviceId: string) {
+    const actionKey = `unbind-${deviceId}`;
+    setBusyKey(actionKey);
+    try {
+      const res = await fetch(
+        `/api/admin/ivac/users/${encodeURIComponent(user.uid)}/devices`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ deviceId }),
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        devices?: IvacDevice[];
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        onToast("error", data.error || "Failed to unbind device.");
+        return;
+      }
+      if (Array.isArray(data.devices)) {
+        setDevices(data.devices);
+      } else {
+        await loadUserDevices();
+      }
+      onToast("success", data.message || "Device unbound.");
+    } catch (err: unknown) {
+      onToast(
+        "error",
+        err instanceof Error ? err.message : "Failed to unbind device."
+      );
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleResetAllDevices() {
+    setBusyKey("reset-all-devices");
+    try {
+      const res = await fetch(
+        `/api/admin/ivac/users/${encodeURIComponent(user.uid)}/devices`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ resetAll: true }),
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        devices?: IvacDevice[];
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        onToast("error", data.error || "Failed to reset bound devices.");
+        return;
+      }
+      setDevices(Array.isArray(data.devices) ? data.devices : []);
+      onToast("success", data.message || "Bound devices reset.");
+    } catch (err: unknown) {
+      onToast(
+        "error",
+        err instanceof Error ? err.message : "Failed to reset bound devices."
       );
     } finally {
       setBusyKey(null);
@@ -300,6 +386,7 @@ function IvacUserCard({
         }
       );
       const data = (await res.json().catch(() => ({}))) as {
+        devices?: IvacDevice[];
         message?: string;
         error?: string;
       };
@@ -307,9 +394,13 @@ function IvacUserCard({
         onToast("error", data.error || "Failed to bind device.");
         return;
       }
-      onToast("success", data.message || "Device bound.");
       setBindDeviceInput("");
-      await loadUserDevices();
+      if (Array.isArray(data.devices)) {
+        setDevices(data.devices);
+      } else {
+        await loadUserDevices();
+      }
+      onToast("success", data.message || "Device bound.");
     } catch (err: unknown) {
       onToast(
         "error",
@@ -491,12 +582,32 @@ function IvacUserCard({
         </button>
       </div>
 
-      {/* Inline Expandable Devices Box (1:1 with extension dashboard.js) */}
+      {/* Inline Expandable Devices Box (1:1 with extension + safe unbind/reset) */}
       {devicesOpen && (
         <div className="pt-3 border-t border-glass-border space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-gray-400">
+              {devices.length === 0
+                ? `0 / ${currentMaxDev} devices (Unbound)`
+                : `${devices.filter((d) => d.active && !d.revoked).length} active · ${devices.length} total / ${currentMaxDev} max`}
+            </span>
+            {devices.length > 0 && (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void handleResetAllDevices()}
+                className="h-7 px-2.5 rounded text-xs font-medium border border-glass-border bg-white/5 text-gray-200 hover:border-primary/60 hover:text-primary disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {busyKey === "reset-all-devices"
+                  ? "Resetting..."
+                  : "Reset All Devices"}
+              </button>
+            )}
+          </div>
+
           {devices.length === 0 ? (
             <div className="text-xs text-gray-400">
-              No registered devices yet.
+              No registered devices yet. Account &amp; subscription remain intact.
             </div>
           ) : (
             <div className="space-y-2">
@@ -521,18 +632,31 @@ function IvacUserCard({
                         {`${formatLastSeen(dev.lastSeenAt)}${verStr}${reasonStr}`}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      disabled={busyKey === `dev-${dev.deviceId}`}
-                      onClick={() => void handleToggleDeviceRevoked(dev)}
-                      className={`h-7 px-2.5 rounded text-xs font-medium border transition-opacity disabled:opacity-50 cursor-pointer ${
-                        currentlyRevoked
-                          ? "border-glass-border bg-white/5 text-gray-200 hover:border-primary/60"
-                          : "ivac-badge-suspended hover:opacity-90"
-                      }`}
-                    >
-                      {currentlyRevoked ? "Restore" : "Revoke"}
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleToggleDeviceRevoked(dev)}
+                        className={`h-7 px-2.5 rounded text-xs font-medium border transition-opacity disabled:opacity-50 cursor-pointer ${
+                          currentlyRevoked
+                            ? "border-glass-border bg-white/5 text-gray-200 hover:border-primary/60"
+                            : "ivac-badge-suspended hover:opacity-90"
+                        }`}
+                      >
+                        {currentlyRevoked ? "Restore" : "Revoke"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        title="Remove this device binding only (keeps user account & subscription intact)"
+                        onClick={() => void handleRemoveDevice(dev.deviceId)}
+                        className="h-7 px-2.5 rounded text-xs font-medium border border-glass-border bg-white/5 text-gray-300 hover:border-primary/60 hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        {busyKey === `unbind-${dev.deviceId}`
+                          ? "Removing..."
+                          : "Unbind"}
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -567,6 +691,7 @@ function IvacUserCard({
 export default function IvacUsersPanel({
   users,
   packages,
+  onUserUpdated,
   onRefreshAll,
   onToast,
 }: IvacUsersPanelProps) {
@@ -574,6 +699,21 @@ export default function IvacUsersPanel({
   const [statusFilter, setStatusFilter] = useState<"all" | IvacUserStatus>(
     "all"
   );
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<"all" | IvacUserStatus, number> = {
+      all: users.length,
+      pending: 0,
+      active: 0,
+      expired: 0,
+      suspended: 0,
+      rejected: 0,
+    };
+    for (const u of users) {
+      counts[u.status] = (counts[u.status] ?? 0) + 1;
+    }
+    return counts;
+  }, [users]);
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -587,6 +727,12 @@ export default function IvacUsersPanel({
       return hay.includes(q);
     });
   }, [users, search, statusFilter]);
+
+  function handleEnsureStatusVisible(nextStatus: IvacUserStatus) {
+    if (statusFilter !== "all" && statusFilter !== nextStatus) {
+      setStatusFilter("all");
+    }
+  }
 
   return (
     <div className="rounded-xl border border-glass-border bg-glass-bg p-4 sm:p-5 space-y-4">
@@ -608,13 +754,38 @@ export default function IvacUsersPanel({
           }
           className="h-9 px-3 rounded-md text-sm bg-black/40 border border-glass-border text-white focus:outline-none focus:border-primary sm:w-44"
         >
-          <option value="all">All Statuses</option>
+          <option value="all">{`All Statuses (${statusCounts.all})`}</option>
           {USER_LIFECYCLE_STATUSES.map((st) => (
             <option key={st} value={st}>
-              {st.charAt(0).toUpperCase() + st.slice(1)}
+              {`${st.charAt(0).toUpperCase() + st.slice(1)} (${statusCounts[st]})`}
             </option>
           ))}
         </select>
+      </div>
+
+      {/* Status Breakdown Strip (ensures suspended/pending/all counts stay visible) */}
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        {(["all", ...USER_LIFECYCLE_STATUSES] as const).map((key) => {
+          const active = statusFilter === key;
+          const label =
+            key === "all"
+              ? "All"
+              : key.charAt(0).toUpperCase() + key.slice(1);
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setStatusFilter(key)}
+              className={`h-7 px-2.5 rounded-md border font-medium transition-colors cursor-pointer ${
+                active
+                  ? "border-primary text-primary bg-primary/10"
+                  : "border-glass-border bg-white/5 text-gray-400 hover:text-white"
+              }`}
+            >
+              {`${label} (${statusCounts[key]})`}
+            </button>
+          );
+        })}
       </div>
 
       {/* Users List */}
@@ -631,6 +802,8 @@ export default function IvacUsersPanel({
               key={user.uid}
               user={user}
               packages={packages}
+              onUserUpdated={onUserUpdated}
+              onEnsureStatusVisible={handleEnsureStatusVisible}
               onRefreshAll={onRefreshAll}
               onToast={onToast}
             />

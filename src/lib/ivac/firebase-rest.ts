@@ -256,15 +256,21 @@ async function firestorePatchDoc(
   cfg: FirestoreServiceAccountConfig,
   docPath: string,
   data: Record<string, unknown>,
-  fieldMask?: string[]
+  fieldMask?: string[],
+  options?: { requireExists?: boolean }
 ): Promise<{ data: Record<string, unknown>; serverTimeMs: number }> {
-  let url = docUrl(cfg.projectId, docPath);
+  const params: string[] = [];
   if (fieldMask && fieldMask.length > 0) {
-    const maskParams = fieldMask
-      .map((f) => `updateMask.fieldPaths=${encodeURIComponent(f)}`)
-      .join("&");
-    url = `${url}?${maskParams}`;
+    for (const f of fieldMask) {
+      params.push(`updateMask.fieldPaths=${encodeURIComponent(f)}`);
+    }
   }
+  if (options?.requireExists) {
+    params.push("currentDocument.exists=true");
+  }
+  const base = docUrl(cfg.projectId, docPath);
+  const url = params.length > 0 ? `${base}?${params.join("&")}` : base;
+
   const res = await firestoreFetch(cfg, url, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
@@ -278,6 +284,45 @@ async function firestorePatchDoc(
     data: fromFirestoreFields(doc?.fields),
     serverTimeMs: res.serverTimeMs,
   };
+}
+
+/**
+ * List all documents in a Firestore collection, automatically following nextPageToken
+ * so no users, devices, packages, or TrxID requests are ever truncated.
+ */
+async function firestoreListCollectionAll(
+  cfg: FirestoreServiceAccountConfig,
+  collectionPath: string,
+  pageSize = 200,
+  maxPages = 25
+): Promise<{ docs: FirestoreDoc[]; serverTimeMs: number }> {
+  const docs: FirestoreDoc[] = [];
+  let pageToken = "";
+  let serverTimeMs = Date.now();
+
+  for (let page = 0; page < maxPages; page += 1) {
+    const query = pageToken
+      ? `?pageSize=${pageSize}&pageToken=${encodeURIComponent(pageToken)}`
+      : `?pageSize=${pageSize}`;
+    const res = await firestoreFetch(cfg, `${docUrl(cfg.projectId, collectionPath)}${query}`, {
+      method: "GET",
+    });
+    serverTimeMs = res.serverTimeMs;
+    if (res.status === 404) {
+      return { docs: [], serverTimeMs };
+    }
+    if (!res.ok) {
+      throw new Error(extractFirestoreErr(res, `Could not list /${collectionPath}`));
+    }
+    if (Array.isArray(res.json?.documents)) {
+      docs.push(...(res.json.documents as FirestoreDoc[]));
+    }
+    const nextToken = typeof res.json?.nextPageToken === "string" ? res.json.nextPageToken : "";
+    if (!nextToken) break;
+    pageToken = nextToken;
+  }
+
+  return { docs, serverTimeMs };
 }
 
 // ---------------------------------------------------------------------------
@@ -391,18 +436,10 @@ function parseAppConfigData(data: Record<string, unknown> | null): IvacAppConfig
 export async function firestoreAdminListUsers(
   cfg: FirestoreServiceAccountConfig
 ): Promise<{ users: IvacUser[]; serverTimeMs: number }> {
-  const res = await firestoreFetch(cfg, `${docUrl(cfg.projectId, "users")}?pageSize=200`, {
-    method: "GET",
-  });
-  if (res.status === 404) return { users: [], serverTimeMs: res.serverTimeMs };
-  if (!res.ok) throw new Error(extractFirestoreErr(res, "Could not list /users"));
-
-  const docs = Array.isArray(res.json?.documents)
-    ? (res.json.documents as FirestoreDoc[])
-    : [];
+  const { docs, serverTimeMs } = await firestoreListCollectionAll(cfg, "users", 200);
   const users = docs.map(parseUserDoc);
   users.sort((a, b) => String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")));
-  return { users, serverTimeMs: res.serverTimeMs };
+  return { users, serverTimeMs };
 }
 
 export async function firestoreAdminUpdateUserLicense(
@@ -416,6 +453,9 @@ export async function firestoreAdminUpdateUserLicense(
   const userPath = `users/${encodeURIComponent(cleanUid)}`;
 
   const existing = await firestoreGetDoc(cfg, userPath);
+  if (!existing.exists) {
+    throw new Error(`User "${cleanUid}" not found in /users.`);
+  }
   const nowMs = existing.serverTimeMs || Date.now();
   const nowIso = new Date(nowMs).toISOString();
 
@@ -454,7 +494,12 @@ export async function firestoreAdminUpdateUserLicense(
     patch.expiresAt = nowIso;
   }
 
-  const updated = await firestorePatchDoc(cfg, userPath, patch, Object.keys(patch));
+  // Strictly non-destructive partial PATCH: ONLY updates fields in patch, preserving
+  // email, displayName, photoURL, role, createdAt, subscription fields, and /devices subcollection.
+  const fieldMask = Object.keys(patch);
+  const updated = await firestorePatchDoc(cfg, userPath, patch, fieldMask, {
+    requireExists: true,
+  });
   const mergedDoc: FirestoreDoc = {
     name: `projects/${cfg.projectId}/databases/(default)/documents/${userPath}`,
     fields: toFirestoreFields({ ...(existing.data ?? {}), ...updated.data, uid: cleanUid }),
@@ -475,15 +520,7 @@ export async function firestoreAdminListUserDevices(
   uid: string
 ): Promise<IvacDevice[]> {
   const path = `users/${encodeURIComponent(uid.trim())}/devices`;
-  const res = await firestoreFetch(cfg, `${docUrl(cfg.projectId, path)}?pageSize=25`, {
-    method: "GET",
-  });
-  if (res.status === 404) return [];
-  if (!res.ok) throw new Error(extractFirestoreErr(res, "Could not list user devices"));
-
-  const docs = Array.isArray(res.json?.documents)
-    ? (res.json.documents as FirestoreDoc[])
-    : [];
+  const { docs } = await firestoreListCollectionAll(cfg, path, 50, 10);
   return docs.map((doc) => {
     const data = fromFirestoreFields(doc.fields);
     const idFromName = String(doc.name ?? "").split("/").pop() ?? "";
@@ -510,18 +547,45 @@ export async function firestoreAdminBindUserDevice(
 ): Promise<{ message: string }> {
   const cleanUid = uid.trim();
   const cleanDeviceId = deviceId.trim();
-  const nowIso = new Date().toISOString();
-  const path = `users/${encodeURIComponent(cleanUid)}/devices/${encodeURIComponent(cleanDeviceId)}`;
+  const userPath = `users/${encodeURIComponent(cleanUid)}`;
+  const parent = await firestoreGetDoc(cfg, userPath);
+  if (!parent.exists) {
+    throw new Error(`User "${cleanUid}" not found in /users.`);
+  }
 
-  await firestorePatchDoc(cfg, path, {
-    deviceId: cleanDeviceId,
-    active: true,
-    revoked: false,
-    boundBy: adminEmail || MAIN_ADMIN_EMAIL,
-    createdAt: nowIso,
-    lastSeenAt: nowIso,
-    updatedAt: nowIso,
-  });
+  const nowIso = new Date(parent.serverTimeMs || Date.now()).toISOString();
+  const devicePath = `${userPath}/devices/${encodeURIComponent(cleanDeviceId)}`;
+  const existingDev = await firestoreGetDoc(cfg, devicePath);
+
+  if (existingDev.exists) {
+    // Non-destructive update preserving createdAt, extensionVersion, and userAgent
+    await firestorePatchDoc(
+      cfg,
+      devicePath,
+      {
+        deviceId: cleanDeviceId,
+        active: true,
+        revoked: false,
+        reason: "",
+        boundBy: adminEmail || MAIN_ADMIN_EMAIL,
+        lastSeenAt: nowIso,
+        updatedAt: nowIso,
+      },
+      ["deviceId", "active", "revoked", "reason", "boundBy", "lastSeenAt", "updatedAt"],
+      { requireExists: true }
+    );
+  } else {
+    await firestorePatchDoc(cfg, devicePath, {
+      deviceId: cleanDeviceId,
+      active: true,
+      revoked: false,
+      reason: "",
+      boundBy: adminEmail || MAIN_ADMIN_EMAIL,
+      createdAt: nowIso,
+      lastSeenAt: nowIso,
+      updatedAt: nowIso,
+    });
+  }
 
   return { message: `Device ${cleanDeviceId} bound & activated.` };
 }
@@ -545,7 +609,8 @@ export async function firestoreAdminSetDeviceRevoked(
       active: !isRevoked,
       updatedAt: new Date().toISOString(),
     },
-    ["revoked", "active", "updatedAt"]
+    ["revoked", "active", "updatedAt"],
+    { requireExists: true }
   );
 
   return {
@@ -555,18 +620,76 @@ export async function firestoreAdminSetDeviceRevoked(
   };
 }
 
+/**
+ * Safely unbind/remove a single device document ONLY under /users/{uid}/devices/{deviceId}.
+ * NEVER deletes or modifies the parent /users/{uid} document.
+ */
+export async function firestoreAdminRemoveUserDevice(
+  cfg: FirestoreServiceAccountConfig,
+  uid: string,
+  deviceId: string
+): Promise<{ message: string }> {
+  const cleanUid = uid.trim();
+  const cleanDeviceId = deviceId.trim();
+  if (!cleanUid || !cleanDeviceId) {
+    throw new Error("Both user UID and Device ID are required.");
+  }
+
+  // Hard path safety invariant: strictly scoped to the /devices subcollection doc
+  const devicePath = `users/${encodeURIComponent(cleanUid)}/devices/${encodeURIComponent(cleanDeviceId)}`;
+  if (!devicePath.includes("/devices/")) {
+    throw new Error("Refusing unsafe device delete path.");
+  }
+
+  const res = await firestoreFetch(cfg, docUrl(cfg.projectId, devicePath), {
+    method: "DELETE",
+  });
+  if (!res.ok && res.status !== 404) {
+    throw new Error(extractFirestoreErr(res, `Failed to unbind device ${cleanDeviceId}`));
+  }
+
+  return {
+    message: `Device ${cleanDeviceId} unbound. User account and subscription preserved.`,
+  };
+}
+
+/**
+ * Safely reset all bound devices for a user by removing ONLY documents in /users/{uid}/devices/*.
+ * NEVER deletes or modifies the parent /users/{uid} document.
+ */
+export async function firestoreAdminResetUserDevices(
+  cfg: FirestoreServiceAccountConfig,
+  uid: string
+): Promise<{ removedCount: number; message: string }> {
+  const cleanUid = uid.trim();
+  if (!cleanUid) throw new Error("User UID is required.");
+
+  const parent = await firestoreGetDoc(cfg, `users/${encodeURIComponent(cleanUid)}`);
+  if (!parent.exists) {
+    throw new Error(`User "${cleanUid}" not found in /users.`);
+  }
+
+  const devices = await firestoreAdminListUserDevices(cfg, cleanUid);
+  let removedCount = 0;
+  for (const dev of devices) {
+    if (!dev.deviceId) continue;
+    await firestoreAdminRemoveUserDevice(cfg, cleanUid, dev.deviceId);
+    removedCount += 1;
+  }
+
+  return {
+    removedCount,
+    message:
+      removedCount > 0
+        ? `Reset ${removedCount} bound device${removedCount === 1 ? "" : "s"}. User account preserved.`
+        : "No bound devices to reset. User account preserved.",
+  };
+}
+
 export async function firestoreAdminListPackages(
   cfg: FirestoreServiceAccountConfig
 ): Promise<IvacPackage[]> {
-  const res = await firestoreFetch(cfg, `${docUrl(cfg.projectId, "packages")}?pageSize=50`, {
-    method: "GET",
-  });
-  if (res.status === 404) return [];
-  if (!res.ok) throw new Error(extractFirestoreErr(res, "Could not list /packages"));
-
-  const docs = Array.isArray(res.json?.documents)
-    ? (res.json.documents as FirestoreDoc[])
-    : [];
+  const { docs } = await firestoreListCollectionAll(cfg, "packages", 100, 10);
   const packages = docs.map(parsePackageDoc).filter((p): p is IvacPackage => p !== null);
   packages.sort((a, b) => a.days - b.days || a.name.localeCompare(b.name));
   return packages;
@@ -627,17 +750,7 @@ export async function firestoreAdminDeletePackage(
 export async function firestoreAdminListPaymentRequests(
   cfg: FirestoreServiceAccountConfig
 ): Promise<IvacPaymentRequest[]> {
-  const res = await firestoreFetch(
-    cfg,
-    `${docUrl(cfg.projectId, "payment_requests")}?pageSize=100`,
-    { method: "GET" }
-  );
-  if (res.status === 404) return [];
-  if (!res.ok) throw new Error(extractFirestoreErr(res, "Could not list /payment_requests"));
-
-  const docs = Array.isArray(res.json?.documents)
-    ? (res.json.documents as FirestoreDoc[])
-    : [];
+  const { docs } = await firestoreListCollectionAll(cfg, "payment_requests", 100, 15);
   const requests = docs.map(parsePaymentRequestDoc);
 
   // Sort pending requests first, then newest first (exact match to src/auth.js:1934)

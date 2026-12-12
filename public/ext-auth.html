@@ -3,21 +3,31 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sign in — IVAC SlotFast</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0f2942" />
+  <link rel="icon" href="/images/ivac-slotfast.svg" type="image/svg+xml" />
+  <title>Sign in — IVAC SlotFast | Infinity Tech</title>
   <style>
     :root {
       --bg: #f8fafc;
       --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
       --border: #e2e8f0;
       --border-strong: #cbd5e1;
+      --navy: #0f2942;
       --text: #0f172a;
       --text-muted: #475569;
       --text-subtle: #64748b;
-      --accent: #0f766e;
-      --accent-hover: #115e59;
-      --success-bg: #f0fdf4;
-      --success-border: #bbf7d0;
-      --success-text: #166534;
+      --accent: #059669;
+      --accent-dark: #047857;
+      --accent-soft: #ecfdf5;
+      --accent-border: #a7f3d0;
+      --info-bg: #f1f5f9;
+      --info-border: #cbd5e1;
+      --info-text: #1e293b;
+      --success-bg: #ecfdf5;
+      --success-border: #a7f3d0;
+      --success-text: #065f46;
       --error-bg: #fef2f2;
       --error-border: #fecaca;
       --error-text: #991b1b;
@@ -32,94 +42,395 @@
       padding: 0;
     }
 
+    html,
+    body {
+      width: 100%;
+      overflow-x: hidden;
+    }
+
     body {
       min-height: 100dvh;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 20px 16px;
-      background: var(--bg);
+      padding: 24px 16px 32px;
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(180deg, rgba(5, 150, 105, 0.055) 0%, rgba(248, 250, 252, 0) 340px),
+        radial-gradient(rgba(148, 163, 184, 0.32) 1px, transparent 1px);
+      background-size: 100% 100%, 24px 24px;
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
     }
 
-    .card {
+    .shell {
       width: 100%;
-      max-width: 420px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 28px 24px 24px;
+      max-width: 464px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
     }
 
-    .brand {
+    /* Top Verified Domain Bar */
+    .trust-strip {
       display: flex;
       align-items: center;
-      gap: 10px;
-      margin-bottom: 20px;
-    }
-
-    .brand-mark {
-      width: 36px;
-      height: 36px;
-      border-radius: 8px;
-      background: var(--text);
-      color: #ffffff;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 14px;
-      letter-spacing: -0.02em;
-      flex-shrink: 0;
-    }
-
-    .brand-title {
-      font-size: 16px;
-      font-weight: 600;
-      color: var(--text);
-      letter-spacing: -0.01em;
-    }
-
-    .brand-sub {
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 4px;
       font-size: 12px;
       color: var(--text-subtle);
     }
 
+    .trust-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-weight: 500;
+      font-size: 11.5px;
+    }
+
+    .trust-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .trust-domain {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--text-subtle);
+    }
+
+    /* Primary Card */
+    .card {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
+      border-radius: 12px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.1);
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 24px 24px 20px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-emblem {
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    }
+
+    .brand-copy {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .brand-title-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-title {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--navy);
+      line-height: 1.2;
+    }
+
+    .brand-title span {
+      color: var(--accent);
+    }
+
+    .bridge-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-dark);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      margin-top: 3px;
+      font-size: 12.5px;
+      color: var(--text-subtle);
+      font-weight: 500;
+    }
+
+    .brand-sub strong {
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    /* Card Body */
+    .card-body {
+      padding: 24px;
+    }
+
     h1 {
       font-size: 20px;
-      font-weight: 600;
+      font-weight: 700;
       letter-spacing: -0.02em;
-      margin-bottom: 8px;
       color: var(--text);
+      margin-bottom: 6px;
     }
 
     .lead {
-      font-size: 14px;
+      font-size: 13.5px;
       color: var(--text-muted);
       margin-bottom: 20px;
+      line-height: 1.55;
     }
 
+    /* 3-Step Flow Indicator */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 20px;
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    .step {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .step-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+    }
+
+    .step-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text-subtle);
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+    }
+
+    .step-line {
+      height: 1px;
+      flex: 1;
+      background: var(--border);
+    }
+
+    .step:last-child .step-line {
+      display: none;
+    }
+
+    .step-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-subtle);
+      line-height: 1.3;
+    }
+
+    .step.is-active .step-num {
+      background: var(--navy);
+      border-color: var(--navy);
+      color: #ffffff;
+    }
+
+    .step.is-active .step-label {
+      color: var(--text);
+    }
+
+    .step.is-done .step-num {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .step.is-done .step-line {
+      background: var(--accent-border);
+    }
+
+    .step.is-done .step-label {
+      color: var(--accent-dark);
+    }
+
+    /* Signed-in Account Summary Strip */
+    .user-summary {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      margin-bottom: 14px;
+    }
+
+    .user-summary.is-visible {
+      display: flex;
+    }
+
+    .user-avatar-wrap {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      background: var(--navy);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+    }
+
+    .user-avatar-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .user-meta {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .user-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .user-email {
+      font-size: 12px;
+      color: var(--text-subtle);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .user-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .user-pill.is-success {
+      background: var(--success-bg);
+      border-color: var(--success-border);
+      color: var(--success-text);
+    }
+
+    .user-pill.is-warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-text);
+    }
+
+    .user-pill.is-error {
+      background: var(--error-bg);
+      border-color: var(--error-border);
+      color: var(--error-text);
+    }
+
+    /* Status Box */
     .status-box {
       display: none;
+      align-items: flex-start;
+      gap: 10px;
       padding: 12px 14px;
-      border-radius: 8px;
+      border-radius: 9px;
       border: 1px solid var(--border);
       font-size: 13px;
+      line-height: 1.45;
       margin-bottom: 16px;
       word-break: break-word;
     }
 
     .status-box.is-visible {
-      display: block;
+      display: flex;
+    }
+
+    .status-icon {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      margin-top: 1px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .status-text {
+      flex: 1;
+      min-width: 0;
     }
 
     .status-box.is-info {
-      background: #f1f5f9;
-      border-color: var(--border-strong);
-      color: var(--text);
+      background: var(--info-bg);
+      border-color: var(--info-border);
+      color: var(--info-text);
     }
 
     .status-box.is-success {
@@ -140,10 +451,11 @@
       color: var(--warn-text);
     }
 
+    /* Buttons */
     .btn-google {
       width: 100%;
-      min-height: 46px;
-      padding: 10px 16px;
+      min-height: 48px;
+      padding: 11px 16px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -151,16 +463,22 @@
       background: var(--surface);
       color: var(--text);
       border: 1px solid var(--border-strong);
-      border-radius: 8px;
-      font-size: 14px;
+      border-radius: 9px;
+      font-size: 14.5px;
       font-weight: 600;
       cursor: pointer;
-      transition: background-color 120ms ease, border-color 120ms ease;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+      transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 80ms ease;
     }
 
     .btn-google:hover:not(:disabled) {
       background: #f8fafc;
       border-color: #94a3b8;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.07);
+    }
+
+    .btn-google:active:not(:disabled) {
+      transform: translateY(1px);
     }
 
     .btn-google:focus-visible {
@@ -169,28 +487,71 @@
     }
 
     .btn-google:disabled {
-      opacity: 0.6;
+      opacity: 0.65;
       cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .btn-spinner {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid var(--border-strong);
+      border-top-color: var(--accent);
+      animation: spin 0.75s linear infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .or-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 14px 0 12px;
+      font-size: 11.5px;
+      color: var(--text-subtle);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .or-row::before,
+    .or-row::after {
+      content: "";
+      height: 1px;
+      flex: 1;
+      background: var(--border);
     }
 
     .btn-secondary {
       width: 100%;
-      margin-top: 10px;
-      min-height: 38px;
-      padding: 8px 12px;
-      background: transparent;
+      min-height: 40px;
+      padding: 9px 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--bg);
       color: var(--text-muted);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 9px;
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
-      transition: background-color 120ms ease, color 120ms ease;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
     }
 
     .btn-secondary:hover:not(:disabled) {
-      background: #f8fafc;
+      background: var(--surface-subtle);
+      border-color: var(--border-strong);
       color: var(--text);
+    }
+
+    .btn-secondary:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
 
     .btn-secondary:disabled {
@@ -198,14 +559,36 @@
       cursor: not-allowed;
     }
 
+    .btn-close {
+      margin-top: 10px;
+      background: var(--surface);
+      border-color: var(--border-strong);
+      color: var(--text);
+      font-weight: 600;
+    }
+
     .is-hidden {
       display: none !important;
     }
 
-    .divider {
-      height: 1px;
-      background: var(--border);
-      margin: 20px 0 14px;
+    /* Privacy Box */
+    .privacy-box {
+      margin-top: 20px;
+      padding: 12px 14px;
+      border-radius: 9px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .privacy-icon {
+      width: 18px;
+      height: 18px;
+      color: var(--accent);
+      flex-shrink: 0;
+      margin-top: 1px;
     }
 
     .footnote {
@@ -218,51 +601,222 @@
       color: var(--text-muted);
       font-weight: 600;
     }
+
+    /* Footer */
+    .page-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      padding: 0 4px;
+      font-size: 12px;
+      color: var(--text-subtle);
+    }
+
+    .footer-links {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .page-footer a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-weight: 500;
+      transition: color 120ms ease;
+    }
+
+    .page-footer a:hover {
+      color: var(--accent-dark);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    @media (max-width: 440px) {
+      body {
+        padding: 16px 12px 24px;
+      }
+
+      .card-header {
+        padding: 20px 18px 16px;
+      }
+
+      .card-body {
+        padding: 20px 18px;
+      }
+
+      .steps {
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      .step {
+        flex-direction: row;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .step-top {
+        width: auto;
+      }
+
+      .step-line {
+        display: none;
+      }
+
+      .page-footer {
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+      }
+    }
   </style>
 </head>
 <body>
-  <main class="card" role="main">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">IS</div>
-      <div>
-        <div class="brand-title">IVAC SlotFast</div>
-        <div class="brand-sub">Infinity Tech · Extension Authentication Bridge</div>
-      </div>
+  <div class="shell">
+    <!-- Verified Bridge Strip -->
+    <div class="trust-strip">
+      <span class="trust-pill">
+        <span class="trust-dot" aria-hidden="true"></span>
+        Secure OAuth Bridge
+      </span>
+      <span class="trust-domain">masudulhasan.me</span>
     </div>
 
-    <h1>Sign in with Google</h1>
-    <p class="lead">
-      Sign in to verify your IVAC SlotFast license and bind this browser. This tab will close automatically once connected.
-    </p>
+    <main class="card" role="main">
+      <!-- Official IVAC SlotFast + Infinity Tech Brand Header -->
+      <header class="card-header">
+        <div class="brand-row">
+          <div class="brand-emblem" aria-hidden="true">
+            <!-- Official IVAC SlotFast Emblem (Calendar + Speed Bolt + Verified Checkmark) -->
+            <svg width="36" height="36" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="6" y="7" width="32" height="34" rx="7" fill="#0f2942" />
+              <line x1="15" y1="3.5" x2="15" y2="9.5" stroke="#0f2942" stroke-width="3.2" stroke-linecap="round" />
+              <line x1="29" y1="3.5" x2="29" y2="9.5" stroke="#0f2942" stroke-width="3.2" stroke-linecap="round" />
+              <line x1="10" y1="15.5" x2="34" y2="15.5" stroke="#06b6d4" stroke-width="2" stroke-linecap="round" />
+              <path d="M24 18.5L16.5 27.5H21.5L19.8 36.5L28 26.2H22.8L24 18.5Z" fill="#ffffff" />
+              <circle cx="37" cy="37" r="8.5" fill="#059669" stroke="#ffffff" stroke-width="2.2" />
+              <path d="M33.3 37.2L35.8 39.7L40.8 34.7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
 
-    <div id="statusBox" class="status-box" role="status" aria-live="polite"></div>
+          <div class="brand-copy">
+            <div class="brand-title-line">
+              <div class="brand-title">IVAC <span>SlotFast</span></div>
+              <span class="bridge-badge">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                  <path d="m9 12 2 2 4-4"/>
+                </svg>
+                Extension Authentication Bridge
+              </span>
+            </div>
+            <div class="brand-sub"><strong>Infinity Tech</strong> · by MD. MASUDUL HASAN</div>
+          </div>
+        </div>
+      </header>
 
-    <button id="googleSignInBtn" type="button" class="btn-google">
-      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.51 5.51 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.57-5.15 3.57-8.65z"/>
-        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0 0 12 24z"/>
-        <path fill="#FBBC05" d="M5.28 14.29A7.22 7.22 0 0 1 4.9 12c0-.8.14-1.57.38-2.29V6.62H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l4-3.09z"/>
-        <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l4 3.09C6.23 6.87 8.88 4.76 12 4.76z"/>
-      </svg>
-      <span id="googleBtnLabel">Continue with Google</span>
-    </button>
+      <div class="card-body">
+        <h1>Sign in with Google</h1>
+        <p class="lead">
+          Verify your IVAC SlotFast license and bind this browser. Once synced, this tab will close automatically.
+        </p>
 
-    <button id="redirectSignInBtn" type="button" class="btn-secondary">
-      Having popup issues? Use full-page redirect sign-in
-    </button>
+        <!-- 3-Step Visual Progress Indicator -->
+        <ol class="steps" aria-label="Authentication steps">
+          <li id="step1" class="step is-active">
+            <div class="step-top">
+              <span class="step-num" data-step-num="1">1</span>
+              <span class="step-line" aria-hidden="true"></span>
+            </div>
+            <span class="step-label">Sign in with Google</span>
+          </li>
+          <li id="step2" class="step">
+            <div class="step-top">
+              <span class="step-num" data-step-num="2">2</span>
+              <span class="step-line" aria-hidden="true"></span>
+            </div>
+            <span class="step-label">Verify License &amp; Device</span>
+          </li>
+          <li id="step3" class="step">
+            <div class="step-top">
+              <span class="step-num" data-step-num="3">3</span>
+              <span class="step-line" aria-hidden="true"></span>
+            </div>
+            <span class="step-label">Return to Extension</span>
+          </li>
+        </ol>
 
-    <button id="closeTabBtn" type="button" class="btn-secondary is-hidden">
-      Close this tab
-    </button>
+        <!-- Signed-in Account Summary Strip (populated upon Google auth) -->
+        <div id="userSummaryBox" class="user-summary" aria-live="polite">
+          <div id="userAvatarWrap" class="user-avatar-wrap" aria-hidden="true">U</div>
+          <div class="user-meta">
+            <div id="userDisplayName" class="user-name"></div>
+            <div id="userEmail" class="user-email"></div>
+          </div>
+          <span id="userStatusPill" class="user-pill">Syncing...</span>
+        </div>
 
-    <div class="divider"></div>
-    <p class="footnote">
-      <strong>Privacy:</strong> Only your Google account identity and license status are verified via Firebase. Your applicant profiles and PDF documents stay strictly inside your local browser.
-    </p>
+        <!-- Status Notification Banner -->
+        <div id="statusBox" class="status-box" role="status" aria-live="polite">
+          <span id="statusIcon" class="status-icon" aria-hidden="true"></span>
+          <span id="statusText" class="status-text"></span>
+        </div>
 
-    <!-- Hidden bridge element observed by the IVAC SlotFast content script (auth-bridge.js) -->
-    <div id="ext-auth-payload" hidden aria-hidden="true"></div>
-  </main>
+        <!-- Primary Google Sign-In CTA -->
+        <button id="googleSignInBtn" type="button" class="btn-google">
+          <svg id="googleLogoSvg" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.51 5.51 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.57-5.15 3.57-8.65z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0 0 12 24z"/>
+            <path fill="#FBBC05" d="M5.28 14.29A7.22 7.22 0 0 1 4.9 12c0-.8.14-1.57.38-2.29V6.62H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l4-3.09z"/>
+            <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l4 3.09C6.23 6.87 8.88 4.76 12 4.76z"/>
+          </svg>
+          <span id="btnSpinner" class="btn-spinner is-hidden" aria-hidden="true"></span>
+          <span id="googleBtnLabel">Continue with Google</span>
+        </button>
+
+        <div class="or-row" aria-hidden="true">or</div>
+
+        <!-- Secondary Full-Page Redirect Option -->
+        <button id="redirectSignInBtn" type="button" class="btn-secondary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 3h6v6"/>
+            <path d="M10 14 21 3"/>
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+          </svg>
+          <span>Having popup issues? Use full-page redirect sign-in</span>
+        </button>
+
+        <button id="closeTabBtn" type="button" class="btn-secondary btn-close is-hidden">
+          Close this tab
+        </button>
+
+        <!-- Privacy Assurance Box -->
+        <div class="privacy-box">
+          <svg class="privacy-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+          <p class="footnote">
+            <strong>Local-First Privacy:</strong> Only your Google account identity and license status are verified via Firebase. Your applicant profiles and PDF documents stay strictly inside your local browser.
+          </p>
+        </div>
+
+        <!-- Hidden bridge element observed by the IVAC SlotFast content script (auth-bridge.js) -->
+        <div id="ext-auth-payload" hidden aria-hidden="true"></div>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="page-footer">
+      <span>Infinity Tech · MD. MASUDUL HASAN</span>
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="https://masudulhasan.me/" target="_blank" rel="noopener noreferrer">masudulhasan.me</a>
+        <a href="https://www.masudulhasan.me/ivac-slotfast-privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+      </nav>
+    </footer>
+  </div>
 
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
@@ -300,14 +854,89 @@
     const auth = getAuth(app);
 
     const statusBox = document.getElementById('statusBox');
+    const statusIcon = document.getElementById('statusIcon');
+    const statusText = document.getElementById('statusText');
     const googleSignInBtn = document.getElementById('googleSignInBtn');
+    const googleLogoSvg = document.getElementById('googleLogoSvg');
+    const btnSpinner = document.getElementById('btnSpinner');
     const googleBtnLabel = document.getElementById('googleBtnLabel');
     const redirectSignInBtn = document.getElementById('redirectSignInBtn');
     const closeTabBtn = document.getElementById('closeTabBtn');
     const payloadEl = document.getElementById('ext-auth-payload');
 
+    const userSummaryBox = document.getElementById('userSummaryBox');
+    const userAvatarWrap = document.getElementById('userAvatarWrap');
+    const userDisplayNameEl = document.getElementById('userDisplayName');
+    const userEmailEl = document.getElementById('userEmail');
+    const userStatusPill = document.getElementById('userStatusPill');
+
+    const stepEls = [
+      document.getElementById('step1'),
+      document.getElementById('step2'),
+      document.getElementById('step3'),
+    ];
+
+    const STATUS_ICONS = {
+      info: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+      success: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+      warn: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+      error: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
+    };
+
+    const CHECK_SVG =
+      '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+
     let payloadPublished = false;
     let ackReceived = false;
+
+    function setFlowStep(activeStep, completedAll = false) {
+      stepEls.forEach((stepEl, idx) => {
+        if (!stepEl) return;
+        const stepNumber = idx + 1;
+        const numEl = stepEl.querySelector('.step-num');
+        const isDone = completedAll || stepNumber < activeStep;
+        const isActive = !completedAll && stepNumber === activeStep;
+        stepEl.classList.toggle('is-done', isDone);
+        stepEl.classList.toggle('is-active', isActive);
+        if (numEl) {
+          numEl.innerHTML = isDone ? CHECK_SVG : String(stepNumber);
+        }
+      });
+    }
+
+    function showUserSummary(user, pillText = 'Syncing...', pillTone = '') {
+      if (!user || !userSummaryBox) return;
+      const name = String(user.displayName || '').trim();
+      const email = String(user.email || '').trim();
+      const fallbackInitial = (name || email || 'U').charAt(0).toUpperCase();
+
+      userDisplayNameEl.textContent = name || email || 'Signed-in Account';
+      userEmailEl.textContent = name && email ? email : (user.uid || '');
+
+      userAvatarWrap.innerHTML = '';
+      if (user.photoURL && /^https:\/\//i.test(String(user.photoURL))) {
+        const img = document.createElement('img');
+        img.src = String(user.photoURL);
+        img.alt = '';
+        img.referrerPolicy = 'no-referrer';
+        img.onerror = () => {
+          userAvatarWrap.textContent = fallbackInitial;
+        };
+        userAvatarWrap.appendChild(img);
+      } else {
+        userAvatarWrap.textContent = fallbackInitial;
+      }
+
+      userStatusPill.textContent = pillText;
+      userStatusPill.className = pillTone ? `user-pill is-${pillTone}` : 'user-pill';
+      userSummaryBox.classList.add('is-visible');
+    }
+
+    function updateUserPill(pillText, pillTone = '') {
+      if (!userStatusPill) return;
+      userStatusPill.textContent = pillText;
+      userStatusPill.className = pillTone ? `user-pill is-${pillTone}` : 'user-pill';
+    }
 
     function isMobileDevice() {
       return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|Kiwi|Mises/i.test(
@@ -325,7 +954,8 @@
     }
 
     function setStatus(message, tone = 'info') {
-      statusBox.textContent = message;
+      statusIcon.innerHTML = STATUS_ICONS[tone] || STATUS_ICONS.info;
+      statusText.textContent = message;
       statusBox.className = `status-box is-visible is-${tone}`;
     }
 
@@ -333,6 +963,8 @@
       googleSignInBtn.disabled = busy;
       redirectSignInBtn.disabled = busy;
       googleBtnLabel.textContent = label;
+      googleLogoSvg.classList.toggle('is-hidden', busy);
+      btnSpinner.classList.toggle('is-hidden', !busy);
     }
 
     async function publishAuthPayload(user, credential = null) {
@@ -340,6 +972,8 @@
       payloadPublished = true;
       sessionStorage.removeItem(REDIRECT_PENDING_KEY);
 
+      setFlowStep(2);
+      showUserSummary(user, 'Verifying...', '');
       setBusy(true, 'Connecting to extension...');
       setStatus(`Signed in as ${user.email || user.displayName || user.uid}. Handing off to IVAC SlotFast...`, 'info');
 
@@ -384,6 +1018,8 @@
           window.location.origin
         );
 
+        setFlowStep(3);
+        updateUserPill('Syncing...', 'success');
         setStatus(
           `Signed in as ${payload.email || payload.uid}. Completing license sync with IVAC SlotFast...`,
           'success'
@@ -392,6 +1028,7 @@
         // If the extension bridge does not ACK within 4 seconds, prompt user to confirm extension is installed
         window.setTimeout(() => {
           if (!ackReceived) {
+            updateUserPill('Waiting...', 'warn');
             setStatus(
               `Signed in as ${payload.email || payload.uid}. Waiting for IVAC SlotFast extension — make sure the extension is enabled in this browser, or close this tab and reopen the extension.`,
               'warn'
@@ -401,6 +1038,8 @@
         }, 4000);
       } catch (err) {
         payloadPublished = false;
+        setFlowStep(1);
+        updateUserPill('Error', 'error');
         setBusy(false);
         setStatus(`Could not finalize Google Sign-In token: ${err?.message || 'Unknown error'}`, 'error');
       }
@@ -411,6 +1050,8 @@
       if (event.data?.type !== 'IVAC_EXT_WEB_AUTH_ACK') return;
       ackReceived = true;
       if (event.data.ok) {
+        setFlowStep(3, true);
+        updateUserPill('Connected', 'success');
         setStatus(
           event.data.message
             ? `Connected to IVAC SlotFast (${event.data.message}). Closing tab...`
@@ -419,6 +1060,8 @@
         );
       } else {
         payloadPublished = false;
+        setFlowStep(1);
+        updateUserPill('Verify Failed', 'error');
         setBusy(false);
         setStatus(
           event.data.message || 'Extension could not verify session. Please try signing in again.',
@@ -443,6 +1086,7 @@
     }
 
     async function startRedirectSignIn() {
+      setFlowStep(1);
       setBusy(true, 'Redirecting to Google...');
       setStatus('Redirecting to Google Sign-In...', 'info');
       sessionStorage.setItem(REDIRECT_PENDING_KEY, '1');
@@ -453,6 +1097,7 @@
     async function startSignIn() {
       // Call signInWithPopup synchronously inside the click handler (no prior await)
       // to preserve browser transient user activation on mobile Edge/Chrome/Kiwi/Mises.
+      setFlowStep(1);
       setBusy(true, 'Opening Google Sign-In...');
       setStatus('Opening Google Sign-In...', 'info');
 
@@ -510,6 +1155,7 @@
     async function initRedirectCompletion() {
       const wasRedirectPending = sessionStorage.getItem(REDIRECT_PENDING_KEY) === '1';
       if (wasRedirectPending) {
+        setFlowStep(1);
         setBusy(true, 'Completing sign-in...');
         setStatus('Completing Google Sign-In...', 'info');
       }

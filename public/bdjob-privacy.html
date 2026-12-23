@@ -213,7 +213,7 @@
       <section>
         <h2>1. Local-First Applicant Data Storage</h2>
         <p>
-          All applicant profile information—including names, parents' names, NID/Birth Registration numbers, addresses, educational qualifications, job experiences, cropped <code>300×300</code> photographs, and <code>300×80</code> signatures—is stored <strong>100% locally on the user's device</strong> via browser <code>IndexedDB</code> and local storage. No applicant profile data is ever uploaded, viewed, or stored on any external server.
+          All applicant profile information—including names, parents' names, NID/Birth Registration numbers, addresses, educational qualifications, job experiences, cropped <code>300×300</code> photographs, and <code>300×80</code> signatures—is stored <strong>100% locally on the user's device</strong> via browser <code>IndexedDB</code> and local storage. No applicant profile data is ever stored on any external server. When a user voluntarily clicks <strong>AI Scan CV / Application</strong>, the uploaded file is transmitted over HTTPS solely for transient AI text extraction and is immediately discarded without server-side storage.
         </p>
       </section>
 
